@@ -6,7 +6,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Current state
 
-There is no application code yet, so there are no build, run or test commands. The backend will be written in Go, with PostgreSQL for both data and the queue. Libraries have not been chosen. Ask before assuming any.
+`backend/` has a Go API that only serves `GET /health`. It uses Echo v5 for HTTP and GORM for PostgreSQL, which will hold both the data and the queue. There are no build, run or test commands yet. Ask before adding other libraries.
 
 ## Rules for the code
 
