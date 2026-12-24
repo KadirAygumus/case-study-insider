@@ -6,7 +6,11 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Current state
 
-`backend/` has a Go API that only serves `GET /health`. It uses Echo v5 for HTTP and GORM for PostgreSQL, which will hold both the data and the queue. There are no build, run or test commands yet. Ask before adding other libraries.
+`backend/` has a Go API that only serves `GET /health`. It uses Echo v5 for HTTP and GORM for PostgreSQL, which will hold both the data and the queue. Ask before adding other libraries.
+
+## Commands
+
+- `docker compose up --build`: start PostgreSQL and the API on http://localhost:8080. No `.env` file is needed.
 
 ## Rules for the code
 

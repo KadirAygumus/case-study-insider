@@ -1,0 +1,37 @@
+name: campaign-composer
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      # Local development only. The database port is not published.
+      POSTGRES_USER: composer
+      POSTGRES_PASSWORD: composer
+      POSTGRES_DB: composer
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because PostgreSQL only listens on a socket while it is
+      # still initializing a new database.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "composer"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgres://composer:composer@db:5432/composer?sslmode=disable
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:
