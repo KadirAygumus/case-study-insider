@@ -27,5 +27,5 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 - Create files and folders only when work on that part starts. No empty folders or placeholders: backend files come with the backend work, frontend files with the frontend work.
 - Commit in small, meaningful steps. Never squash, force push or otherwise rewrite history.
 - Never commit API keys, passwords or personal information.
-- Record a decision in [DECISIONS.md](DECISIONS.md) only after the project owner has made it, with the alternatives and the reason.
+- Every time the project owner makes a decision, record it in [DECISIONS.md](DECISIONS.md) with why it was made and the alternatives considered. Don't record anything they haven't decided.
 - Update this file in the same commit as any change that makes it outdated. List only commands that have been run and work.
