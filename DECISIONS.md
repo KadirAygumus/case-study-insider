@@ -36,3 +36,22 @@
 **Dropped provider connections:** if the provider accepts a message but the connection drops, no queue can tell us whether it was sent. We retry with the same idempotency key, and the mock provider recognizes a repeated key and doesn't send again. A real provider without idempotency keys could not give this guarantee.
 
 **When to revisit:** if the rate limit grows to thousands per second, or many workers end up waiting on the same counter. The rate limit would be the first part to move to Redis.
+
+## 3. Echo and GORM for the backend
+
+**Alternatives:** Goravel, a full Go framework modeled on Laravel, or plain SQL with `pgx`.
+
+**Why Echo and GORM**
+
+- Echo handles routing, JSON and errors in one place, so handlers stay short.
+- GORM removes most of the repetitive code for simple reads and writes.
+- We use only the parts we need. The queue logic stays in our own code, where it can be reviewed and tested.
+
+**Why not Goravel:** it comes with migrations, seeding, validation and a queue that can run on PostgreSQL, so it would be faster to start with. But its queue keeps jobs in its own table, separate from our messages. Decision 2 relies on both being in one row.
+
+**Why not only `pgx`:** every simple query would need more code by hand. We still write plain SQL, through GORM, for the queries that claim and send messages, so that the locking is visible.
+
+**What to watch for**
+
+- GORM skips `false`, `0` and empty strings when updating from a struct. Withdrawing consent sets a value to `false`, so that update needs a test.
+- GORM protects values in a query but not column names. Field names from Claude must be checked against an allowlist.
