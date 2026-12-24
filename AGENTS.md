@@ -6,7 +6,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Current state
 
-There is no application code yet, so there are no build, run or test commands. The backend language, database and queue have not been chosen. Ask before assuming any of them.
+There is no application code yet, so there are no build, run or test commands. The backend will be written in Go. The database, queue and libraries have not been chosen. Ask before assuming any of them.
 
 ## Rules for the code
 

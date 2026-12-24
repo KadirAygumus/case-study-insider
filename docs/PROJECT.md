@@ -126,4 +126,4 @@ They reply within a week of submission. If the review is positive, a 30-minute c
 
 ## Decisions
 
-Nothing has been decided yet. Decisions and their reasons will be recorded in [DECISIONS.md](../DECISIONS.md) as they are made.
+Decisions and their reasons are recorded in [DECISIONS.md](../DECISIONS.md) as they are made.
