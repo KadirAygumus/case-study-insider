@@ -13,6 +13,14 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 - `docker compose up --build`: start PostgreSQL and the API on http://localhost:8080. No `.env` file is needed.
 - `make test`: run all backend tests in Docker against a temporary PostgreSQL. It doesn't touch the development database.
 
+## Architecture
+
+The backend is a modular monolith with four modules under `backend/internal/`: `audience`, `composer`, `campaign` and `delivery`. None of them exists yet. Decision 4 in [DECISIONS.md](DECISIONS.md) describes what each one is responsible for.
+
+- A module never writes to another module's tables.
+- The module that uses an interface defines it. Write one only for the LLM, the provider and calls between modules.
+- The one exception: approving a campaign and queueing its messages share a transaction, in a single function.
+
 ## Rules for the code
 
 - Treat both the marketer's request and Claude's output as untrusted. Validate LLM output in the backend and never run it as SQL.

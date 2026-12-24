@@ -55,3 +55,34 @@
 
 - GORM skips `false`, `0` and empty strings when updating from a struct. Withdrawing consent sets a value to `false`, so that update needs a test.
 - GORM protects values in a query but not column names. Field names from Claude must be checked against an allowlist.
+
+## 4. Modular monolith
+
+**Alternatives:** a layered structure (`handlers`, `services`, `repositories`) or microservices.
+
+**The modules**
+
+| Module | Responsible for | Knows nothing about |
+| --- | --- | --- |
+| `audience` | Validating the segment rule, turning it into a safe query, finding the users | Claude having written the rule |
+| `composer` | Turning the marketer's request into a rule and message drafts | Which LLM is used |
+| `campaign` | Drafts, approval and status changes | How messages are sent |
+| `delivery` | Queue, rate limit, retries and the consent check before sending | The marketer's request and the LLM |
+
+**Why**
+
+- Each area has its own rules, so a change such as a new retry strategy stays in one module.
+- In Go the package is the visibility boundary. The compiler stops one module from using another's internals. In a layered structure all services share a package, and nothing prevents it.
+- The API and the workers run as separate processes from the same code, so each can be scaled on its own.
+
+**Why not the others:** a layered structure is quicker to start and fits CRUD applications, but this project is mostly distinct business rules. Microservices would add network failures and distributed transactions that this scale doesn't need.
+
+**Rules that keep the modules apart**
+
+- A module never writes to another module's tables.
+- Interfaces are defined by the module that uses them, and only where needed: the LLM, the provider and calls between modules.
+- Modules contain plain files, not their own layers of folders.
+
+**One deliberate exception:** approving a campaign and queueing its messages must share a transaction (decision 2), so `campaign` and `delivery` meet there, in a single function.
+
+**What we give up:** the boundaries have to be chosen early. If one is wrong, two modules will depend on each other too much and we will have to redraw it.
