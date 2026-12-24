@@ -1,6 +1,6 @@
 # Smart Campaign Composer: project intent
 
-This document explains what the project is, why it is being built and what counts as done. It is based on the [Insider One AI Developer case brief (2026)](https://claude.ai/artifact/Vdtq1yNTx4buTo9A1jTvmj).
+This document explains what the project is, why it is being built and what counts as done. It is based on the Insider One AI Developer case brief (2026).
 
 ## What it is
 
@@ -76,13 +76,6 @@ AI tools are allowed and expected, as long as we understand and own the code. Th
 
 If the review is positive, a 30-minute call follows to discuss the solution and its decisions.
 
-## Open decisions
+## Decisions
 
-- Go or PHP for the backend
-- Database and queue
-- Segment rule format, and which fields and operators it allows
-- Retry strategy and how duplicate sends are prevented
-- How the 160-character SMS limit applies once variables are filled in
-- How live updates reach the frontend
-
-Record each one in `DECISIONS.md` once it is made.
+Nothing has been decided yet. Decisions and their reasons will be recorded in [DECISIONS.md](DECISIONS.md) as they are made.
