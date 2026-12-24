@@ -11,6 +11,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 ## Commands
 
 - `docker compose up --build`: start PostgreSQL and the API on http://localhost:8080. No `.env` file is needed.
+- `make test`: run all backend tests in Docker against a temporary PostgreSQL. It doesn't touch the development database.
 
 ## Rules for the code
 

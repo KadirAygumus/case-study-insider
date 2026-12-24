@@ -1,0 +1,39 @@
+# Used by "make test". It has its own project name and database, so running
+# the tests never touches the development data.
+name: campaign-composer-test
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: composer
+      POSTGRES_PASSWORD: composer
+      POSTGRES_DB: composer_test
+    # Kept in memory, so every run starts with an empty database.
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "composer"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  test:
+    # Not Alpine: the race detector needs a C compiler, which this image has.
+    image: golang:1.27
+    working_dir: /src
+    command: ["go", "test", "-race", "-count=1", "./..."]
+    environment:
+      TEST_DATABASE_URL: postgres://composer:composer@db:5432/composer_test?sslmode=disable
+    volumes:
+      - ./backend:/src:ro
+      - go-modules:/go/pkg/mod
+      - go-build:/root/.cache/go-build
+    depends_on:
+      db:
+        condition: service_healthy
+
+# Kept between runs so only the first one downloads and compiles everything.
+volumes:
+  go-modules:
+  go-build:
