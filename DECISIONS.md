@@ -64,7 +64,7 @@
 
 | Module | Responsible for | Knows nothing about |
 | --- | --- | --- |
-| `audience` | Validating the segment rule, counting and finding the users it matches | Claude having written the rule |
+| `audience` | Counting and finding the users a segment rule matches | Claude having written the rule |
 | `composer` | Turning the marketer's request into a rule and message drafts | Which LLM is used |
 | `campaign` | Drafts, approval and status changes | How messages are sent |
 | `delivery` | Queue, rate limit, retries and the consent check before sending | The marketer's request and the LLM |
@@ -82,6 +82,7 @@
 - A module never writes to another module's tables.
 - Interfaces are defined by the module that uses them, and only where needed: the LLM, the database, the provider and calls between modules.
 - Modules contain plain files, not their own layers of folders.
+- Checks that several modules need are in `guardrails/`, not in one of the modules (decision 9).
 
 **One deliberate exception:** approving a campaign and queueing its messages must share a transaction (decision 2), so `campaign` and `delivery` meet there, in a single function in `db/postgresql` (decision 5).
 
@@ -101,13 +102,13 @@ The outer folder says what the part is for, the inner one which technology it us
 **Why**
 
 - With queries inside the modules, replacing PostgreSQL would mean editing three of them.
-- Everything that doesn't depend on the technology stays in the module. `composer` owns the prompt, the answer format and the checks, so every LLM shares them. This does the job of a base class, which Go doesn't have.
+- Everything that doesn't depend on the technology stays out of these folders. The prompt is in `composer` and the checks are in `guardrails/` (decision 9), so every LLM shares them. This does the job of a base class, which Go doesn't have.
 - Middleware fits work that wraps every call, such as logging and timeouts, not the prompt or the queries.
 - GORM already writes the SQL for different databases. Another layer on top would hide the row locking the queue depends on.
 
 **What we give up**
 
-- Some changes touch two folders. A new segment field needs both `audience` and `db/postgresql`.
+- Some changes touch two folders. A new segment field needs both `guardrails/segment` and `db/postgresql`.
 - The queries of all modules share one package, so the compiler can't stop one module's queries from writing to another's tables. Each module's queries get their own file to keep this visible.
 
 **What stays hard:** a new database must also keep two workers from taking the same message, and save an approval together with its messages. A new LLM may need changes to the prompt, which the eval set will show.
@@ -137,3 +138,46 @@ GORM still reads and writes the data.
 - It is fast enough. With 1 million users and 4 million events, counting the example audience took under half a second.
 
 **What we give up:** it holds no products, prices or orders, so a rule such as "spent more than 1,000 TL" would need new columns.
+
+## 8. The segment rule is a flat list of conditions
+
+A rule has conditions on `city`, `cart_add` and `purchase`, and a person has to match all of them. The example from the brief:
+
+```json
+{"conditions": [
+  {"field": "city", "op": "in", "values": ["İstanbul"]},
+  {"field": "cart_add", "op": "within_days", "days": 30},
+  {"field": "purchase", "op": "not_within_days", "days": 30}
+]}
+```
+
+**Alternatives:** nested groups with "and" and "or", or letting Claude write SQL and checking that.
+
+**Why a flat list**
+
+- It covers the example request, and a marketer can read it before approving.
+- It is easy to check. Fields, operators and cities come from fixed lists, and anything else is rejected, including SQL.
+- SQL written by Claude would be much harder to check, and the case says it must never run directly.
+- An empty rule is rejected, so a mistake never turns into "send to everyone".
+
+**"Didn't buy" means no purchase at all in that period.** Someone who bought 20 days ago and added to their cart 2 days ago isn't in the example audience. The alternative was "no purchase since the last cart add". That is closer to an abandoned cart, but it depends on the order of two events, so it is harder to combine and to explain. The events table would support adding it later.
+
+**What we give up:** "or" between different fields, such as "lives in İzmir or bought last week". "İstanbul or Ankara" does work, because one condition can list several cities.
+
+## 9. One folder for all guardrails
+
+A segment rule or a message is untrusted until it is checked, whether Claude wrote it or the marketer changed it. The checks go in `backend/internal/guardrails/`, with a subfolder for each:
+
+- `segment`: the segment rule and its check
+- `message`: the SMS and email subject limits (not written yet)
+
+**Alternatives:** a file next to the other `audience` files, which could then bypass the check, or a `guardrail` folder inside each module.
+
+**Why**
+
+- Two modules need the length check: `composer` for Claude's text and `campaign` for the marketer's edits. Inside `composer`, it would make `campaign` depend on `composer` just for that.
+- `composer` can check Claude's rule without depending on `audience`.
+- All the checks are in one place, so they are easy to find.
+- With a subfolder for each, a module uses only the check it needs. It also protects the rule: in Go, a private field is private to its folder, so no other code can put unchecked conditions into a rule.
+
+**What we give up:** the allowed cities and actions are outside `audience`, so a new audience field changes one more folder. A shared folder can also fill up with unrelated code, so only checks on what Claude or the marketer writes belong there.

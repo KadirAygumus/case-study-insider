@@ -6,7 +6,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Current state
 
-`backend/` has a Go API that only serves `GET /health`. It uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which will hold both the data and the queue. The migration for `users` and `user_events` exists, but so far only the tests run it. Ask before adding other libraries.
+`backend/` has a Go API that only serves `GET /health`. It uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which will hold both the data and the queue. The migration for `users` and `user_events` exists, and `guardrails/segment` can read and check a segment rule, but so far only the tests use them. Ask before adding other libraries.
 
 ## Commands
 
@@ -20,10 +20,12 @@ The backend is a modular monolith with four modules under `backend/internal/`: `
 - `db/postgresql`: the PostgreSQL connection and the migrations. Queries will go here too.
 - `ai/claude` and `ai/mock`: the LLM clients. Neither exists yet.
 
-Decisions 4 and 5 in [DECISIONS.md](DECISIONS.md) explain what each module is responsible for and why the folders are split this way.
+`guardrails/` holds the checks on what Claude or the marketer writes, and nothing else. Each check has its own subfolder. So far there is only `guardrails/segment`, with the segment rule and its check.
+
+Decisions 4, 5 and 9 in [DECISIONS.md](DECISIONS.md) explain what each module is responsible for and why the folders are split this way.
 
 - A module never imports GORM, Echo or an LLM SDK. The programs in `cmd/` pick the technology.
-- The prompt and the checks on the LLM's answer belong to `composer`, not to `ai/`.
+- The prompt belongs to `composer` and the checks on the LLM's answer to `guardrails/`. Neither goes in `ai/`.
 - A module never writes to another module's tables. In `db/postgresql`, keep each module's queries in their own file.
 - To change a table, add the next numbered file to `db/postgresql/migrations`. goose runs each file once, so editing one that has already run changes nothing.
 - The module that uses an interface defines it. Write one only for the LLM, the database, the provider and calls between modules.
