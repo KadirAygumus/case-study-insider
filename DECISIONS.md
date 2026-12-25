@@ -111,3 +111,29 @@ The outer folder says what the part is for, the inner one which technology it us
 - The queries of all modules share one package, so the compiler can't stop one module's queries from writing to another's tables. Each module's queries get their own file to keep this visible.
 
 **What stays hard:** a new database must also keep two workers from taking the same message, and save an approval together with its messages. A new LLM may need changes to the prompt, which the eval set will show.
+
+## 6. goose for creating the tables
+
+**Alternative:** GORM's AutoMigrate, which creates tables from Go structs.
+
+**Why goose**
+
+- Tables and their constraints are plain SQL. A rule such as "one phone number belongs to one user" can be read and reviewed there.
+- Each change is a numbered file, and goose records which ones have run. AutoMigrate keeps no history and doesn't remove unused columns.
+
+GORM still reads and writes the data.
+
+**Where the files live:** in `db/postgresql`, not in a general `migrations/` folder. The general part is goose itself. The SQL only works on PostgreSQL, so keeping it there means replacing the database still changes one folder. The code that runs the files is small, and can move up to `db/` if two databases ever run at the same time.
+
+**What we give up:** one more library, and columns are described twice: in SQL and in the Go structs GORM uses.
+
+## 7. One table for cart and purchase events
+
+**Alternative:** separate `cart_items` and `orders` tables.
+
+**Why one table**
+
+- Cart and purchase conditions have the same form: did, or didn't do, something in the last N days. With one `user_events` table, one query covers both.
+- It is fast enough. With 1 million users and 4 million events, counting the example audience took under half a second.
+
+**What we give up:** it holds no products, prices or orders, so a rule such as "spent more than 1,000 TL" would need new columns.

@@ -6,7 +6,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Current state
 
-`backend/` has a Go API that only serves `GET /health`. It uses Echo v5 for HTTP and GORM for PostgreSQL, which will hold both the data and the queue. Ask before adding other libraries.
+`backend/` has a Go API that only serves `GET /health`. It uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which will hold both the data and the queue. The migration for `users` and `user_events` exists, but so far only the tests run it. Ask before adding other libraries.
 
 ## Commands
 
@@ -17,7 +17,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 The backend is a modular monolith with four modules under `backend/internal/`: `audience`, `composer`, `campaign` and `delivery`. None of them exists yet. Modules contain only business rules. Each replaceable technology has its own folder next to them, grouped by purpose:
 
-- `db/postgresql`: the PostgreSQL connection. Queries and migrations will go here too.
+- `db/postgresql`: the PostgreSQL connection and the migrations. Queries will go here too.
 - `ai/claude` and `ai/mock`: the LLM clients. Neither exists yet.
 
 Decisions 4 and 5 in [DECISIONS.md](DECISIONS.md) explain what each module is responsible for and why the folders are split this way.
@@ -25,6 +25,7 @@ Decisions 4 and 5 in [DECISIONS.md](DECISIONS.md) explain what each module is re
 - A module never imports GORM, Echo or an LLM SDK. The programs in `cmd/` pick the technology.
 - The prompt and the checks on the LLM's answer belong to `composer`, not to `ai/`.
 - A module never writes to another module's tables. In `db/postgresql`, keep each module's queries in their own file.
+- To change a table, add the next numbered file to `db/postgresql/migrations`. goose runs each file once, so editing one that has already run changes nothing.
 - The module that uses an interface defines it. Write one only for the LLM, the database, the provider and calls between modules.
 - The one exception: approving a campaign and queueing its messages share a transaction, in a single function in `db/postgresql`.
 
