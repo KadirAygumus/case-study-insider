@@ -64,7 +64,7 @@
 
 | Module | Responsible for | Knows nothing about |
 | --- | --- | --- |
-| `audience` | Validating the segment rule, turning it into a safe query, finding the users | Claude having written the rule |
+| `audience` | Validating the segment rule, counting and finding the users it matches | Claude having written the rule |
 | `composer` | Turning the marketer's request into a rule and message drafts | Which LLM is used |
 | `campaign` | Drafts, approval and status changes | How messages are sent |
 | `delivery` | Queue, rate limit, retries and the consent check before sending | The marketer's request and the LLM |
@@ -80,9 +80,34 @@
 **Rules that keep the modules apart**
 
 - A module never writes to another module's tables.
-- Interfaces are defined by the module that uses them, and only where needed: the LLM, the provider and calls between modules.
+- Interfaces are defined by the module that uses them, and only where needed: the LLM, the database, the provider and calls between modules.
 - Modules contain plain files, not their own layers of folders.
 
-**One deliberate exception:** approving a campaign and queueing its messages must share a transaction (decision 2), so `campaign` and `delivery` meet there, in a single function.
+**One deliberate exception:** approving a campaign and queueing its messages must share a transaction (decision 2), so `campaign` and `delivery` meet there, in a single function in `db/postgresql` (decision 5).
 
 **What we give up:** the boundaries have to be chosen early. If one is wrong, two modules will depend on each other too much and we will have to redraw it.
+
+## 5. A folder for each replaceable technology
+
+The LLM and the database must be easy to replace. So the modules contain only business rules, and each outside technology gets its own folder under `backend/internal/`:
+
+- `ai/claude` and `ai/mock`: the LLM clients
+- `db/postgresql`: the connection, queries, locking and migrations
+
+The outer folder says what the part is for, the inner one which technology it uses. Replacing one means adding a folder next to it and changing the line in `cmd/` that picks it.
+
+**Alternatives:** queries inside each module, a base class or middleware for the shared code, or a layer that works with any database.
+
+**Why**
+
+- With queries inside the modules, replacing PostgreSQL would mean editing three of them.
+- Everything that doesn't depend on the technology stays in the module. `composer` owns the prompt, the answer format and the checks, so every LLM shares them. This does the job of a base class, which Go doesn't have.
+- Middleware fits work that wraps every call, such as logging and timeouts, not the prompt or the queries.
+- GORM already writes the SQL for different databases. Another layer on top would hide the row locking the queue depends on.
+
+**What we give up**
+
+- Some changes touch two folders. A new segment field needs both `audience` and `db/postgresql`.
+- The queries of all modules share one package, so the compiler can't stop one module's queries from writing to another's tables. Each module's queries get their own file to keep this visible.
+
+**What stays hard:** a new database must also keep two workers from taking the same message, and save an approval together with its messages. A new LLM may need changes to the prompt, which the eval set will show.

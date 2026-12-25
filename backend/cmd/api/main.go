@@ -14,7 +14,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/config"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/database"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/server"
 )
 
@@ -31,7 +31,7 @@ func run() error {
 		return err
 	}
 
-	db, err := database.Open(cfg.DatabaseURL)
+	db, err := postgresql.Open(cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}

@@ -1,5 +1,5 @@
-// Package database opens the PostgreSQL connection.
-package database
+// Package postgresql opens the PostgreSQL connection.
+package postgresql
 
 import (
 	"fmt"
