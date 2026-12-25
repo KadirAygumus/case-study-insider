@@ -181,3 +181,16 @@ A segment rule or a message is untrusted until it is checked, whether Claude wro
 - With a subfolder for each, a module uses only the check it needs. It also protects the rule: in Go, a private field is private to its folder, so no other code can put unchecked conditions into a rule.
 
 **What we give up:** the allowed cities and actions are outside `audience`, so a new audience field changes one more folder. A shared folder can also fill up with unrelated code, so only checks on what Claude or the marketer writes belong there.
+
+## 10. Tests stay next to the code
+
+Each test file is in the same folder as the code it tests. Helper functions that several test files need are in `helpers_test.go`.
+
+**Alternative:** a separate `tests/` folder, as in Laravel.
+
+**Why**
+
+- It is the standard in Go, and `_test.go` files never become part of the app.
+- A test can only use private functions from its own folder. With a separate folder, we would have to make some of them public just for the tests.
+
+**What we give up:** code and tests are in one folder, so it looks fuller.
