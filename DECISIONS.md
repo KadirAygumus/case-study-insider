@@ -290,3 +290,5 @@ Some people agreed to both SMS and email. A proposal says how to reach them: bot
 **Anthropic's official Go library.** The alternative was writing the HTTP calls ourselves. The library already handles timeouts, retries and errors, and keeps Claude's earlier turns unchanged, which the API requires. What we give up: one more library to update, and it brings 18 others with it.
 
 **Without a key the app uses the mock.** With a key it never falls back to the mock. If Claude can't be reached, the marketer sees an error and not an answer that only looks real.
+
+**`AI_ENABLED=false` turns Claude off.** Testing then costs nothing and the key stays in `.env`. The alternative was emptying the key each time. Anything other than `true` or `false` stops the app, so a typo can't spend money.

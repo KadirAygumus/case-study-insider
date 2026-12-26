@@ -23,7 +23,8 @@ type Config struct {
 	HTTPAddr    string
 	DatabaseURL string
 
-	// Without a key, the app uses the mock LLM.
+	// The app uses the mock LLM when the AI is off or there is no key.
+	AIEnabled       bool
 	AnthropicAPIKey string
 	LLMModel        string
 	LLMEffort       string
@@ -49,6 +50,14 @@ func Load() (Config, error) {
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, errors.New("DATABASE_URL is not set")
+	}
+	switch enabled := os.Getenv("AI_ENABLED"); enabled {
+	case "", "true":
+		cfg.AIEnabled = true
+	case "false":
+	default:
+		// Guessing could spend money.
+		return Config{}, fmt.Errorf("AI_ENABLED must be true or false, not %q", enabled)
 	}
 	if cfg.LLMModel == "" {
 		cfg.LLMModel = defaultLLMModel

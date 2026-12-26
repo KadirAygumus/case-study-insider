@@ -65,9 +65,10 @@ func run() error {
 	return nil
 }
 
-// chooseLLM uses the mock without an API key, so the app always works.
+// chooseLLM uses the mock without an API key, so the app always works. Turning the
+// AI off does the same with a key, so that testing costs nothing.
 func chooseLLM(cfg config.Config) composer.LLM {
-	if cfg.AnthropicAPIKey == "" {
+	if !cfg.AIEnabled || cfg.AnthropicAPIKey == "" {
 		return mock.LLM{}
 	}
 	return claude.New(cfg.AnthropicAPIKey, cfg.LLMModel, cfg.LLMEffort)

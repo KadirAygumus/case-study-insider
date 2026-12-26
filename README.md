@@ -56,6 +56,8 @@ cp .env.example .env
 
 Write the key after `ANTHROPIC_API_KEY=` in `.env`, then run `docker compose up --build` again. The `llm` field in each answer now names the model.
 
+To test without spending credit, set `AI_ENABLED=false` in `.env` and run `docker compose up` again. The app then uses the mock, and your key can stay in the file.
+
 To change the model, edit the `LLM_MODEL` line and start again. `.env.example` explains the other settings.
 
 Claude gets the marketer's request, their answers and the number of people who match. It never gets names, emails or phone numbers. Anthropic keeps the requests to Claude Opus 5.6 for 30 days.
