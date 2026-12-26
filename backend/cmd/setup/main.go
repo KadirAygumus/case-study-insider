@@ -12,6 +12,8 @@ import (
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/config"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/migrations"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/queries"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/fakeusers"
 )
 
@@ -41,10 +43,10 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := postgresql.Migrate(ctx, db); err != nil {
+	if err := migrations.Run(ctx, db); err != nil {
 		return err
 	}
-	added, err := postgresql.AddFakeUsers(ctx, db, fakeusers.Generate(time.Now()))
+	added, err := queries.AddFakeUsers(ctx, db, fakeusers.Generate(time.Now()))
 	if err != nil {
 		return err
 	}

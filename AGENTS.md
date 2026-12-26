@@ -17,7 +17,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 The backend is a modular monolith with four modules under `backend/internal/`: `audience`, `composer`, `campaign` and `delivery`. `audience` and `composer` exist so far. Modules contain only business rules. Each replaceable technology has its own folder next to them, grouped by purpose:
 
-- `db/postgresql`: the PostgreSQL connection, the migrations and the queries.
+- `db/postgresql`: the PostgreSQL connection, with `migrations/`, `models/` (one file for each table) and `queries/` (one file for each module). `testdb/` creates temporary databases for the tests.
 - `ai/mock` and `ai/claude`: the LLM clients. Only `ai/mock` exists so far.
 
 `fakeusers/` makes up the people that `setup` adds.
@@ -30,10 +30,10 @@ Decisions 4, 5, 9 and 14 in [DECISIONS.md](DECISIONS.md) explain what each modul
 
 - A module never imports GORM, Echo or an LLM SDK. The programs in `cmd/` pick the technology.
 - The prompt belongs to `composer` and the checks on the LLM's answer to `guardrails/`. Neither goes in `ai/`.
-- A module never writes to another module's tables. In `db/postgresql`, keep each module's queries in their own file.
+- A module never writes to another module's tables. In `db/postgresql/queries`, keep each module's queries in their own file. Nothing outside `db/postgresql` uses its models.
 - To change a table, add the next numbered file to `db/postgresql/migrations`. goose runs each file once, so editing one that has already run changes nothing.
 - The module that uses an interface defines it. Write one only for the LLM, the database, the provider and calls between modules.
-- The one exception: approving a campaign and queueing its messages share a transaction, in a single function in `db/postgresql`.
+- The one exception: approving a campaign and queueing its messages share a transaction, in a single function in `db/postgresql/queries`.
 
 ## Rules for the code
 

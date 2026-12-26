@@ -1,4 +1,4 @@
-package postgresql
+package queries
 
 import (
 	"testing"
@@ -6,11 +6,12 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/testdb"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/fakeusers"
 )
 
 func TestFakeUsersAreAddedOnce(t *testing.T) {
-	db := newTestDB(t)
+	db := testdb.New(t)
 	users := fakeusers.Generate(time.Now())
 	events := 0
 	for _, user := range users {
@@ -35,7 +36,7 @@ func TestFakeUsersAreAddedOnce(t *testing.T) {
 }
 
 func TestFakeUserIsSavedCompletely(t *testing.T) {
-	db := newTestDB(t)
+	db := testdb.New(t)
 	addedAt := time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
 	users := []fakeusers.User{
 		{FirstName: "Ayşe", LastName: "Yılmaz", Email: "ayse@example.com", Phone: "+999000000001", City: "İstanbul", SMSOptIn: true},
@@ -76,7 +77,7 @@ func TestFakeUserIsSavedCompletely(t *testing.T) {
 }
 
 func TestFailedFakeUsersLeaveNothingBehind(t *testing.T) {
-	db := newTestDB(t)
+	db := testdb.New(t)
 	users := []fakeusers.User{{
 		FirstName: "Ayşe", LastName: "Yılmaz", Email: "ayse@example.com", Phone: "+999000000001", City: "İstanbul",
 		Events: []fakeusers.Event{{Type: "not_an_event", OccurredAt: time.Now()}},
@@ -91,7 +92,7 @@ func TestFailedFakeUsersLeaveNothingBehind(t *testing.T) {
 }
 
 func TestFakeUsersFitTheExampleRequest(t *testing.T) {
-	db := newTestDB(t)
+	db := testdb.New(t)
 	if _, err := AddFakeUsers(t.Context(), db, fakeusers.Generate(time.Now())); err != nil {
 		t.Fatalf("AddFakeUsers() error = %v", err)
 	}

@@ -1,4 +1,5 @@
-package postgresql
+// Package testdb creates temporary databases. Only tests use it.
+package testdb
 
 import (
 	"crypto/rand"
@@ -8,17 +9,20 @@ import (
 	"testing"
 
 	"gorm.io/gorm"
+
+	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/migrations"
 )
 
-// newTestDB returns a migrated database that only the calling test uses, so
+// New returns a migrated database that only the calling test uses, so
 // tests can't affect each other. It is dropped when the test ends.
-func newTestDB(t *testing.T) *gorm.DB {
+func New(t *testing.T) *gorm.DB {
 	t.Helper()
 	serverURL := os.Getenv("TEST_DATABASE_URL")
 	if serverURL == "" {
 		t.Fatal("TEST_DATABASE_URL is not set")
 	}
-	server := openForTest(t, serverURL)
+	server := open(t, serverURL)
 
 	name := "test_" + strings.ToLower(rand.Text())
 	if err := server.Exec("CREATE DATABASE " + name).Error; err != nil {
@@ -35,16 +39,16 @@ func newTestDB(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	u.Path = "/" + name
-	db := openForTest(t, u.String())
-	if err := Migrate(t.Context(), db); err != nil {
-		t.Fatalf("Migrate() error = %v", err)
+	db := open(t, u.String())
+	if err := migrations.Run(t.Context(), db); err != nil {
+		t.Fatalf("migrate: error = %v", err)
 	}
 	return db
 }
 
-func openForTest(t *testing.T, url string) *gorm.DB {
+func open(t *testing.T, url string) *gorm.DB {
 	t.Helper()
-	db, err := Open(url)
+	db, err := postgresql.Open(url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,8 +60,8 @@ func openForTest(t *testing.T, url string) *gorm.DB {
 	return db
 }
 
-// addUser leaves out consent, so the table's defaults apply.
-func addUser(db *gorm.DB, email, phone string) (id int64, err error) {
+// AddUser leaves out consent, so the table's defaults apply.
+func AddUser(db *gorm.DB, email, phone string) (id int64, err error) {
 	err = db.Raw(`INSERT INTO users (first_name, last_name, email, phone, city)
 		VALUES ('Ayşe', 'Yılmaz', ?, ?, 'İstanbul') RETURNING id`, email, phone).Scan(&id).Error
 	return id, err

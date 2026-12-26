@@ -1,13 +1,15 @@
-package postgresql
+package migrations_test
 
 import (
 	"strings"
 	"testing"
+
+	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/testdb"
 )
 
 func TestConsentIsOffUnlessGiven(t *testing.T) {
-	db := newTestDB(t)
-	if _, err := addUser(db, "ayse@example.com", "+999000000001"); err != nil {
+	db := testdb.New(t)
+	if _, err := testdb.AddUser(db, "ayse@example.com", "+999000000001"); err != nil {
 		t.Fatalf("add user: %v", err)
 	}
 
@@ -23,8 +25,8 @@ func TestConsentIsOffUnlessGiven(t *testing.T) {
 
 // Two users with the same email or phone would mean one person is messaged twice.
 func TestContactBelongsToOneUser(t *testing.T) {
-	db := newTestDB(t)
-	if _, err := addUser(db, "ayse@example.com", "+999000000001"); err != nil {
+	db := testdb.New(t)
+	if _, err := testdb.AddUser(db, "ayse@example.com", "+999000000001"); err != nil {
 		t.Fatalf("add user: %v", err)
 	}
 
@@ -42,15 +44,15 @@ func TestContactBelongsToOneUser(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := addUser(db, tt.email, tt.phone)
+			_, err := testdb.AddUser(db, tt.email, tt.phone)
 			checkConstraint(t, err, tt.constraint)
 		})
 	}
 }
 
 func TestEventNeedsKnownTypeAndUser(t *testing.T) {
-	db := newTestDB(t)
-	userID, err := addUser(db, "ayse@example.com", "+999000000001")
+	db := testdb.New(t)
+	userID, err := testdb.AddUser(db, "ayse@example.com", "+999000000001")
 	if err != nil {
 		t.Fatalf("add user: %v", err)
 	}

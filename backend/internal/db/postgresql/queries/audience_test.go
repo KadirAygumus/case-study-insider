@@ -1,4 +1,4 @@
-package postgresql
+package queries
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/testdb"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
@@ -21,7 +22,7 @@ const exampleRule = `
 	{"field": "purchase", "op": "not_within_days", "days": 30}`
 
 func TestCountExampleAudience(t *testing.T) {
-	db := newTestDB(t)
+	db := testdb.New(t)
 	start := audience.PeriodStart(time.Now(), 30)
 
 	tests := []struct {
@@ -54,7 +55,7 @@ func TestCountExampleAudience(t *testing.T) {
 }
 
 func TestCountEveryCondition(t *testing.T) {
-	db := newTestDB(t)
+	db := testdb.New(t)
 	addPerson(t, db, person{city: "İzmir", purchase: daysAgo(10)})
 	addPerson(t, db, person{city: "Ankara", purchase: daysAgo(60)})
 	addPerson(t, db, person{city: "İstanbul", purchase: daysAgo(120)})
@@ -85,7 +86,7 @@ func TestCountEveryCondition(t *testing.T) {
 }
 
 func TestCountFollowsConsent(t *testing.T) {
-	db := newTestDB(t)
+	db := testdb.New(t)
 	consents := []struct{ sms, email bool }{
 		{true, true},
 		{true, false}, {true, false}, {true, false},
@@ -107,7 +108,7 @@ func TestCountFollowsConsent(t *testing.T) {
 
 // Without conditions the query would match everyone.
 func TestCountRefusesAnEmptyRule(t *testing.T) {
-	db := newTestDB(t)
+	db := testdb.New(t)
 	addPerson(t, db, person{city: "İstanbul"})
 
 	reach, err := NewAudienceStore(db).CountReach(t.Context(), segment.Rule{})
@@ -117,7 +118,7 @@ func TestCountRefusesAnEmptyRule(t *testing.T) {
 }
 
 func TestCountStopsWhenNobodyIsWaiting(t *testing.T) {
-	db := newTestDB(t)
+	db := testdb.New(t)
 	// Another connection holds the table, so the count gets stuck.
 	lock := db.Begin()
 	defer lock.Rollback()
@@ -201,7 +202,7 @@ func addPerson(t *testing.T, db *gorm.DB, p person) {
 	if err := db.Table("users").Count(&n).Error; err != nil {
 		t.Fatal(err)
 	}
-	id, err := addUser(db, fmt.Sprintf("user%d@example.com", n), fmt.Sprintf("+999%09d", n))
+	id, err := testdb.AddUser(db, fmt.Sprintf("user%d@example.com", n), fmt.Sprintf("+999%09d", n))
 	if err != nil {
 		t.Fatalf("add user: %v", err)
 	}

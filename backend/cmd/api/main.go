@@ -17,6 +17,7 @@ import (
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/config"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/queries"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/server"
 )
 
@@ -53,7 +54,7 @@ func run() error {
 		HideBanner:      true,
 		GracefulTimeout: 5 * time.Second,
 	}
-	people := postgresql.NewAudienceStore(db)
+	people := queries.NewAudienceStore(db)
 	campaigns := composer.New(mock.LLM{}, people, composer.Limits{Counts: cfg.MaxCounts, Questions: cfg.MaxQuestions})
 	if err := start.Start(ctx, server.New(sqlDB, people, campaigns)); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err

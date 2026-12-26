@@ -93,7 +93,7 @@
 The LLM and the database must be easy to replace. So the modules contain only business rules, and each outside technology gets its own folder under `backend/internal/`:
 
 - `ai/claude` and `ai/mock`: the LLM clients
-- `db/postgresql`: the connection, queries, locking and migrations
+- `db/postgresql`: the connection, queries, locking and migrations (decision 17)
 
 The outer folder says what the part is for, the inner one which technology it uses. Replacing one means adding a folder next to it and changing the line in `cmd/` that picks it.
 
@@ -265,3 +265,18 @@ Some people agreed to both SMS and email. A proposal says how to reach them: bot
 **Alternative:** always using every channel a person agreed to. But a marketer may want each person to get only one message.
 
 **What we give up:** "first" is about consent, not about delivery. If an email fails, no SMS is sent instead.
+
+## 17. Folders inside db/postgresql
+
+| Folder | What goes there |
+| --- | --- |
+| `migrations/` | The SQL files that create and change tables, and the code that runs them |
+| `models/` | One struct for each table, in its own file |
+| `queries/` | Reading and writing, one file for each module |
+| `testdb/` | Temporary databases for the tests |
+
+**Alternatives:** keeping all files in `db/postgresql`, which was already hard to read with two tables, or one folder for everything except the connection, which only moves that problem.
+
+**Models only describe a row.** In Laravel a model also runs queries. Here the queries are grouped by module, so it stays visible which module writes to which table. The modules don't use the models either, because then replacing PostgreSQL would change them too.
+
+**What we give up:** four small packages instead of one, so a few more functions are public. `testdb` can't be a `_test.go` file, because in Go those can't be used from another folder.

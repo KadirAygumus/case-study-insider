@@ -1,21 +1,22 @@
-package postgresql
+// Package migrations creates and changes the tables. Each SQL file runs once, in
+// the order of its number.
+package migrations
 
 import (
 	"context"
 	"embed"
 	"fmt"
-	"io/fs"
 
 	"github.com/pressly/goose/v3"
 	"gorm.io/gorm"
 )
 
-//go:embed migrations/*.sql
-var migrationFiles embed.FS
+//go:embed *.sql
+var files embed.FS
 
-// Migrate creates or updates the tables. It skips files that have already run,
+// Run creates or updates the tables. It skips files that have already run,
 // so calling it again changes nothing.
-func Migrate(ctx context.Context, db *gorm.DB) error {
+func Run(ctx context.Context, db *gorm.DB) error {
 	migrator, err := newMigrator(db)
 	if err != nil {
 		return fmt.Errorf("prepare migrations: %w", err)
@@ -28,10 +29,6 @@ func Migrate(ctx context.Context, db *gorm.DB) error {
 
 func newMigrator(db *gorm.DB) (*goose.Provider, error) {
 	sqlDB, err := db.DB()
-	if err != nil {
-		return nil, err
-	}
-	files, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {
 		return nil, err
 	}

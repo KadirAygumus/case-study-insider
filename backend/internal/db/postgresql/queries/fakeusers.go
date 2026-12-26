@@ -1,39 +1,17 @@
-package postgresql
+package queries
 
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"gorm.io/gorm"
 
+	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/models"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/fakeusers"
 )
 
 // PostgreSQL allows 65,535 values in one statement, so rows are added in groups.
 const rowsPerInsert = 1000
-
-type userRow struct {
-	ID         int64
-	FirstName  string
-	LastName   string
-	Email      string
-	Phone      string
-	City       string
-	SMSOptIn   bool
-	EmailOptIn bool
-}
-
-func (userRow) TableName() string { return "users" }
-
-type userEventRow struct {
-	ID         int64
-	UserID     int64
-	Type       string
-	OccurredAt time.Time
-}
-
-func (userEventRow) TableName() string { return "user_events" }
 
 // AddFakeUsers adds the users and their events, unless there are users already.
 // It adds everything or nothing, so stopping halfway leaves no partial data.
@@ -47,9 +25,9 @@ func AddFakeUsers(ctx context.Context, db *gorm.DB, users []fakeusers.User) (add
 			return nil
 		}
 
-		userRows := make([]userRow, len(users))
+		userRows := make([]models.User, len(users))
 		for i, user := range users {
-			userRows[i] = userRow{
+			userRows[i] = models.User{
 				FirstName:  user.FirstName,
 				LastName:   user.LastName,
 				Email:      user.Email,
@@ -64,10 +42,10 @@ func AddFakeUsers(ctx context.Context, db *gorm.DB, users []fakeusers.User) (add
 			return err
 		}
 
-		var eventRows []userEventRow
+		var eventRows []models.UserEvent
 		for i, user := range users {
 			for _, event := range user.Events {
-				eventRows = append(eventRows, userEventRow{
+				eventRows = append(eventRows, models.UserEvent{
 					UserID:     userRows[i].ID,
 					Type:       event.Type,
 					OccurredAt: event.OccurredAt,

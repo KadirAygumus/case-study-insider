@@ -1,4 +1,6 @@
-package postgresql
+// Package queries reads and writes the tables. Each module has its own file, and a
+// module never writes to another module's tables.
+package queries
 
 import (
 	"context"
@@ -9,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/models"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
@@ -50,7 +53,7 @@ func peopleMatching(db *gorm.DB, rule segment.Rule, now time.Time) (*gorm.DB, er
 		return nil, errors.New("a rule without conditions would match everyone")
 	}
 
-	people := db.Table("users")
+	people := db.Model(&models.User{})
 	for _, c := range conditions {
 		isEvent := c.Field == segment.CartAdd || c.Field == segment.Purchase
 		switch {
@@ -70,6 +73,6 @@ func peopleMatching(db *gorm.DB, rule segment.Rule, now time.Time) (*gorm.DB, er
 
 // recentEvents finds a person's cart adds or purchases in the last c.Days days.
 func recentEvents(db *gorm.DB, c segment.Condition, now time.Time) *gorm.DB {
-	return db.Table("user_events").Select("1").
+	return db.Model(&models.UserEvent{}).Select("1").
 		Where("user_id = users.id AND type = ? AND occurred_at >= ?", c.Field, audience.PeriodStart(now, c.Days))
 }
