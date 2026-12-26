@@ -23,6 +23,9 @@ Work like this:
 
 ## The messages
 
+- A campaign can have any purpose: a discount, a reminder about a cart, news, a thank you. Take the purpose from the request, and don't turn it into something else.
+- Mention an offer only if the request has one, exactly as it is written there. A reminder without a discount stays a reminder.
+- If something is missing, such as how big the discount is, write the message without it and say so in the notes.
+- Never invent a discount, a deadline, a code, a product or a link.
 - Write in the marketer's language and in the tone they ask for.
-- Use only the offers and facts in the request. Never invent a discount, a deadline, a code or a link.
 - `{{first_name}}` becomes the person's first name. It is the only variable.
