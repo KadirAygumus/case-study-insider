@@ -280,3 +280,13 @@ Some people agreed to both SMS and email. A proposal says how to reach them: bot
 **Models only describe a row.** In Laravel a model also runs queries. Here the queries are grouped by module, so it stays visible which module writes to which table. The modules don't use the models either, because then replacing PostgreSQL would change them too.
 
 **What we give up:** four small packages instead of one, so a few more functions are public. `testdb` can't be a `_test.go` file, because in Go those can't be used from another folder.
+
+## 18. Connecting to Claude
+
+**The model is a setting.** `LLM_MODEL` in `.env` changes it with one line. The default is Claude Opus 5.6, because a wrong rule reaches the wrong people. The alternative, Claude Sonnet 5.6, costs half as much. The eval set will show whether it is good enough.
+
+**One model for now.** Understanding the request and writing the messages happen in one conversation, so they share a model. The alternative was a separate conversation for each, with its own model. That adds a call, and the first would have to pass everything it learned to the second. Editing a draft with Claude will be its own task, with its own prompt and its own model setting.
+
+**Anthropic's official Go library.** The alternative was writing the HTTP calls ourselves. The library already handles timeouts, retries and errors, and keeps Claude's earlier turns unchanged, which the API requires. What we give up: one more library to update, and it brings 18 others with it.
+
+**Without a key the app uses the mock.** With a key it never falls back to the mock. If Claude can't be reached, the marketer sees an error and not an answer that only looks real.

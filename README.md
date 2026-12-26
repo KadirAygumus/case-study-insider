@@ -4,7 +4,7 @@ Case study: AI Native - Software Engineer.
 
 A tool that turns a marketer's plain-language request into an SMS and email campaign. Claude proposes the audience and the messages, a person approves them, and a queue sends them to a mock provider. See [docs/PROJECT.md](docs/PROJECT.md) for the full requirements.
 
-**Status:** in progress. Only the foundation exists so far: a Go API that counts the people a segment rule matches and proposes a campaign with a mock LLM, PostgreSQL with 5,000 fake users, and the test setup.
+**Status:** in progress. Only the foundation exists so far: a Go API that counts the people a segment rule matches and proposes a campaign with Claude or a mock LLM, PostgreSQL with 5,000 fake users, and the test setup.
 
 ## Run it
 
@@ -46,6 +46,22 @@ curl http://localhost:8080/campaigns/compose -d '{"request": "Son 30 günde sepe
 
 `"llm": "mock"` in the answer means that no real model was used. The mock only knows two requests, and lists them when you send another one.
 
+## Use the real Claude
+
+This is optional and needs an API key from the [Claude Console](https://platform.claude.com), with some credit.
+
+```bash
+cp .env.example .env
+```
+
+Write the key after `ANTHROPIC_API_KEY=` in `.env`, then run `docker compose up --build` again. The `llm` field in each answer now names the model.
+
+To change the model, edit the `LLM_MODEL` line and start again. `.env.example` explains the other settings.
+
+Claude gets the marketer's request, their answers and the number of people who match. It never gets names, emails or phone numbers. Anthropic keeps the requests to Claude Opus 5.6 for 30 days.
+
+## Stop it
+
 To stop everything and delete the local database:
 
 ```bash
@@ -74,8 +90,9 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 ## Known limitations
 
-- The campaign flow isn't built yet: the real Claude, approval, sending, the mock provider and the web UI are all missing.
+- The campaign flow isn't built yet: approval, sending, the mock provider and the web UI are all missing.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
+- The connection to Claude is only tested against a fake API so far, and how often Claude is right hasn't been measured yet.
 - The API has no login, so anyone who can reach it can count people and prepare campaigns.
 - Port 8080 is fixed in `docker-compose.yml`.
 - The database password in `docker-compose.yml` is for local use only.

@@ -1,0 +1,241 @@
+package claude
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/anthropics/anthropic-sdk-go/v2/option"
+
+	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
+)
+
+const (
+	thinking = `{"type":"thinking","thinking":"","signature":"signed-by-claude"}`
+	toolUse  = `{"type":"tool_use","id":"toolu_1","name":"count_people","input":{"conditions":[]}}`
+)
+
+// answer is a response from Claude with these content blocks.
+func answer(stopReason string, blocks ...string) string {
+	return `{"id":"msg_1","type":"message","role":"assistant","model":"claude-test","stop_reason":"` + stopReason +
+		`","stop_sequence":null,"content":[` + strings.Join(blocks, ",") + `],"usage":{"input_tokens":10,"output_tokens":5}}`
+}
+
+type request struct {
+	apiKey string
+	body   map[string]any
+}
+
+// fakeClaude gives these answers in order and keeps the requests it got. Asking
+// more often than that fails the test.
+func fakeClaude(t *testing.T, answers ...string) (*LLM, *[]request) {
+	t.Helper()
+	var requests []request
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+		}
+		got := request{apiKey: strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")}
+		if err := json.Unmarshal(data, &got.body); err != nil {
+			t.Errorf("request isn't JSON: %v", err)
+		}
+		requests = append(requests, got)
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path != "/v1/messages" || len(requests) > len(answers) {
+			t.Errorf("unexpected request %d to %s", len(requests), r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		io.WriteString(w, answers[len(requests)-1])
+	}))
+	t.Cleanup(server.Close)
+	return New("test-key", "claude-test", "low", option.WithBaseURL(server.URL)), &requests
+}
+
+func start(llm *LLM) composer.Conversation {
+	return llm.Start("Help the marketer.", tools.All, `{"request":"Bursa"}`)
+}
+
+// asJSON turns a value into the form it has in a request, to compare the two.
+func asJSON(t *testing.T, value any) any {
+	t.Helper()
+	data, ok := value.(string)
+	if !ok {
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data = string(encoded)
+	}
+	var result any
+	if err := json.Unmarshal([]byte(data), &result); err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+func TestFirstRequest(t *testing.T) {
+	llm, requests := fakeClaude(t, answer("tool_use", thinking, toolUse))
+
+	calls, err := start(llm).Next(t.Context(), composer.Reply{})
+	if err != nil {
+		t.Fatalf("Next() error = %v", err)
+	}
+	if len(calls) != 1 || calls[0].ID != "toolu_1" || calls[0].Name != "count_people" || string(calls[0].Input) != `{"conditions":[]}` {
+		t.Errorf("calls = %+v, want the count_people call", calls)
+	}
+	if llm.Name() != "claude-test" {
+		t.Errorf("Name() = %q, want the model", llm.Name())
+	}
+
+	got := (*requests)[0]
+	if got.apiKey != "test-key" {
+		t.Errorf("API key = %q", got.apiKey)
+	}
+	if got.body["model"] != "claude-test" || !reflect.DeepEqual(got.body["output_config"], asJSON(t, `{"effort":"low"}`)) {
+		t.Errorf("model = %v, output_config = %v", got.body["model"], got.body["output_config"])
+	}
+	system := got.body["system"].([]any)[0].(map[string]any)
+	if system["text"] != "Help the marketer." || system["cache_control"] == nil {
+		t.Errorf("system = %v, want cached instructions", system)
+	}
+	message := got.body["messages"].([]any)[0].(map[string]any)
+	if text := message["content"].([]any)[0].(map[string]any)["text"]; message["role"] != "user" || text != `{"request":"Bursa"}` {
+		t.Errorf("first message = %v", message)
+	}
+
+	sent := got.body["tools"].([]any)
+	if len(sent) != len(tools.All) {
+		t.Fatalf("%d tools, want %d", len(sent), len(tools.All))
+	}
+	for i, tool := range tools.All {
+		got := sent[i].(map[string]any)
+		// Strict makes Claude follow the schema, which has to arrive unchanged.
+		if got["name"] != tool.Name || got["description"] != tool.Description || got["strict"] != true ||
+			!reflect.DeepEqual(got["input_schema"], asJSON(t, tool.Schema)) {
+			t.Errorf("tool %s arrived as %v", tool.Name, got)
+		}
+	}
+}
+
+func TestResultsContinueTheConversation(t *testing.T) {
+	second := strings.Replace(toolUse, "toolu_1", "toolu_2", 1)
+	llm, requests := fakeClaude(t, answer("tool_use", thinking, toolUse, second), answer("tool_use", toolUse))
+	conversation := start(llm)
+
+	if _, err := conversation.Next(t.Context(), composer.Reply{}); err != nil {
+		t.Fatalf("Next() error = %v", err)
+	}
+	_, err := conversation.Next(t.Context(), composer.Reply{Results: []composer.ToolResult{
+		{CallID: "toolu_1", Content: "40 people"},
+		{CallID: "toolu_2", Content: "rule has no conditions", IsError: true},
+	}})
+	if err != nil {
+		t.Fatalf("second Next() error = %v", err)
+	}
+
+	messages := (*requests)[1].body["messages"].([]any)
+	if len(messages) != 3 {
+		t.Fatalf("%d messages, want the request, Claude's turn and the results", len(messages))
+	}
+	// Claude refuses a conversation in which its own thinking was changed.
+	if got := messages[1].(map[string]any)["content"]; !reflect.DeepEqual(got, asJSON(t, "["+thinking+","+toolUse+","+second+"]")) {
+		t.Errorf("Claude's turn = %v, want it unchanged", got)
+	}
+	want := asJSON(t, `[
+		{"type":"tool_result","tool_use_id":"toolu_1","content":[{"type":"text","text":"40 people"}]},
+		{"type":"tool_result","tool_use_id":"toolu_2","content":[{"type":"text","text":"rule has no conditions"}],"is_error":true}]`)
+	if got := messages[2].(map[string]any)["content"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("results = %v, want %v", got, want)
+	}
+}
+
+func TestTextWithoutAToolCall(t *testing.T) {
+	llm, requests := fakeClaude(t, answer("end_turn", `{"type":"text","text":"Merhaba!"}`), answer("tool_use", toolUse))
+	conversation := start(llm)
+
+	calls, err := conversation.Next(t.Context(), composer.Reply{})
+	if err != nil || len(calls) != 0 {
+		t.Fatalf("Next() = %v, %v, want no calls", calls, err)
+	}
+	if _, err := conversation.Next(t.Context(), composer.Reply{Text: "Use a tool."}); err != nil {
+		t.Fatalf("second Next() error = %v", err)
+	}
+	last := (*requests)[1].body["messages"].([]any)[2].(map[string]any)["content"].([]any)[0].(map[string]any)
+	if last["text"] != "Use a tool." {
+		t.Errorf("last message = %v, want the reminder", last)
+	}
+}
+
+// A tool call in an answer that stopped early can be incomplete.
+func TestAnswersThatStoppedEarlyAreNotUsed(t *testing.T) {
+	for _, reason := range []string{"refusal", "max_tokens", "model_context_window_exceeded", "something_new"} {
+		t.Run(reason, func(t *testing.T) {
+			llm, _ := fakeClaude(t, answer(reason, toolUse))
+
+			calls, err := start(llm).Next(t.Context(), composer.Reply{})
+			if err == nil || !strings.Contains(err.Error(), reason) || len(calls) != 0 {
+				t.Errorf("Next() = %v, %v, want an error with %q", calls, err, reason)
+			}
+		})
+	}
+}
+
+func TestAnswerThatBreaksTheSchemaIsAskedForAgain(t *testing.T) {
+	broken := answer("schema_enforcement_failed", toolUse)
+
+	llm, requests := fakeClaude(t, broken, answer("tool_use", toolUse))
+	calls, err := start(llm).Next(t.Context(), composer.Reply{})
+	if err != nil || len(calls) != 1 {
+		t.Errorf("Next() = %v, %v, want the call from the second answer", calls, err)
+	}
+	if !reflect.DeepEqual((*requests)[0].body, (*requests)[1].body) {
+		t.Error("the second request is different from the first")
+	}
+
+	llm, _ = fakeClaude(t, broken, broken)
+	if calls, err := start(llm).Next(t.Context(), composer.Reply{}); err == nil {
+		t.Errorf("Next() = %v, want an error after two broken answers", calls)
+	}
+}
+
+func TestErrorsFromTheAPI(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}`)
+	}))
+	defer server.Close()
+
+	_, err := start(New("secret-key", "claude-test", "low", option.WithBaseURL(server.URL))).Next(t.Context(), composer.Reply{})
+	if err == nil || !strings.Contains(err.Error(), "invalid x-api-key") {
+		t.Errorf("Next() error = %v, want the reason from the API", err)
+	}
+	// This error is logged.
+	if err != nil && strings.Contains(err.Error(), "secret-key") {
+		t.Errorf("the error contains the API key: %v", err)
+	}
+}
+
+func TestLeavingStopsTheRequest(t *testing.T) {
+	ctx, leave := context.WithCancel(t.Context())
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		// The server only notices that the client left after reading the request.
+		io.Copy(io.Discard, r.Body)
+		leave()
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	_, err := start(New("test-key", "claude-test", "low", option.WithBaseURL(server.URL))).Next(ctx, composer.Reply{})
+	if err == nil || ctx.Err() == nil {
+		t.Errorf("Next() error = %v, want the request to stop", err)
+	}
+}
