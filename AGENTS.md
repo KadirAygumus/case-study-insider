@@ -6,7 +6,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Current state
 
-`backend/` has a Go API that only serves `GET /health`. It uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which will hold both the data and the queue. The migration for `users` and `user_events` exists, and `guardrails/segment` can read and check a segment rule, but so far only the tests use them. Ask before adding other libraries.
+`backend/` has a Go API that only serves `GET /health`. It uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which will hold both the data and the queue. The migration for `users` and `user_events` exists, `guardrails/segment` can check a segment rule, and `db/postgresql` can count the people it matches, but so far only the tests use them. Ask before adding other libraries.
 
 ## Commands
 
@@ -15,9 +15,9 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Architecture
 
-The backend is a modular monolith with four modules under `backend/internal/`: `audience`, `composer`, `campaign` and `delivery`. None of them exists yet. Modules contain only business rules. Each replaceable technology has its own folder next to them, grouped by purpose:
+The backend is a modular monolith with four modules under `backend/internal/`: `audience`, `composer`, `campaign` and `delivery`. Only `audience` exists so far. Modules contain only business rules. Each replaceable technology has its own folder next to them, grouped by purpose:
 
-- `db/postgresql`: the PostgreSQL connection and the migrations. Queries will go here too.
+- `db/postgresql`: the PostgreSQL connection, the migrations and the queries.
 - `ai/claude` and `ai/mock`: the LLM clients. Neither exists yet.
 
 `guardrails/` holds the checks on what Claude or the marketer writes, and nothing else. Each check has its own subfolder. So far there is only `guardrails/segment`, with the segment rule and its check.

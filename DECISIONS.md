@@ -194,3 +194,11 @@ Each test file is in the same folder as the code it tests. Helper functions that
 - A test can only use private functions from its own folder. With a separate folder, we would have to make some of them public just for the tests.
 
 **What we give up:** code and tests are in one folder, so it looks fuller.
+
+## 11. Counting the audience
+
+**"The last 30 days" means calendar days in Türkiye.** On 25 December it starts on 25 November at 00:00, and today is included. The alternative was exactly 30 × 24 hours before the count. The two only differ for events on the first day. Events keep their exact time, so changing this later means changing one function, `PeriodStart` in `audience`. A time zone for each customer would be a bigger change.
+
+**The count returns four numbers:** people who match, and how many of them agreed to SMS, to email and to both. One number would promise more messages than consent allows. The number for both is needed when a campaign should use only one channel for each person.
+
+**A count stops when nobody is waiting for it anymore.** The alternative was a fixed limit of 5 seconds, but that number would have been a guess. What we give up: a very slow count keeps running while someone still waits for it.

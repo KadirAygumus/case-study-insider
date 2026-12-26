@@ -1,4 +1,4 @@
-// Package postgresql opens the PostgreSQL connection.
+// Package postgresql has the PostgreSQL connection, migrations and queries.
 package postgresql
 
 import (
