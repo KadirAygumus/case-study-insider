@@ -15,7 +15,7 @@ func (f pingFunc) PingContext(ctx context.Context) error { return f(ctx) }
 
 func getHealth(db Pinger) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	New(db, nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+	New(db, nil, nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
 	return rec
 }
 

@@ -24,7 +24,7 @@ func (f countFunc) CountReach(ctx context.Context, rule segment.Rule) (audience.
 func postPreview(ctx context.Context, people audience.Store, body string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/segments/preview", strings.NewReader(body))
-	New(nil, people).ServeHTTP(rec, req)
+	New(nil, people, nil).ServeHTTP(rec, req)
 	return rec
 }
 

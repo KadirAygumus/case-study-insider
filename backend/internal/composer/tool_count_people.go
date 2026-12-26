@@ -1,0 +1,34 @@
+package composer
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
+)
+
+var countPeopleTool = Tool{
+	Name:        "count_people",
+	Description: "Counts the people who match a rule, and how many of them agreed to get SMS, email and both.",
+	Schema:      ruleSchema,
+}
+
+func (w *work) count(ctx context.Context, input json.RawMessage) (string, error) {
+	left := w.limits.Counts - len(w.result.Counts)
+	if left <= 0 {
+		return "", mistake{errors.New("no counts left, so ask the marketer or propose a campaign")}
+	}
+	rule, err := segment.ParseRule(input)
+	if err != nil {
+		return "", mistake{err}
+	}
+	reach, err := w.people.CountReach(ctx, rule)
+	if err != nil {
+		return "", err
+	}
+	w.result.Counts = append(w.result.Counts, Count{Rule: rule, Reach: reach})
+	return fmt.Sprintf(`{"matched":%d,"sms":%d,"email":%d,"both":%d,"counts_left":%d}`,
+		reach.Matched, reach.SMS, reach.Email, reach.Both, left-1), nil
+}

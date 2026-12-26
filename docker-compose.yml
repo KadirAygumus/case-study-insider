@@ -32,6 +32,10 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: postgres://composer:composer@db:5432/composer?sslmode=disable
+      # How often the LLM may count people for one request, and how many questions
+      # it may ask about one campaign.
+      MAX_COUNTS: ${MAX_COUNTS:-5}
+      MAX_QUESTIONS: ${MAX_QUESTIONS:-2}
     ports:
       - "8080:8080"
     depends_on:

@@ -6,7 +6,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Current state
 
-`backend/` has a Go API with `GET /health` and `POST /segments/preview`, which counts the people a segment rule matches. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. It uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which will hold both the data and the queue. Ask before adding other libraries.
+`backend/` has a Go API with `GET /health` and `POST /segments/preview`, which counts the people a segment rule matches, and `POST /campaigns/compose`, which turns the marketer's request into a question or a proposal. It uses a mock LLM that knows two requests; the real Claude isn't connected yet. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. It uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which will hold both the data and the queue. Ask before adding other libraries.
 
 ## Commands
 
@@ -15,16 +15,18 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Architecture
 
-The backend is a modular monolith with four modules under `backend/internal/`: `audience`, `composer`, `campaign` and `delivery`. Only `audience` exists so far. Modules contain only business rules. Each replaceable technology has its own folder next to them, grouped by purpose:
+The backend is a modular monolith with four modules under `backend/internal/`: `audience`, `composer`, `campaign` and `delivery`. `audience` and `composer` exist so far. Modules contain only business rules. Each replaceable technology has its own folder next to them, grouped by purpose:
 
 - `db/postgresql`: the PostgreSQL connection, the migrations and the queries.
-- `ai/claude` and `ai/mock`: the LLM clients. Neither exists yet.
+- `ai/mock` and `ai/claude`: the LLM clients. Only `ai/mock` exists so far.
 
 `fakeusers/` makes up the people that `setup` adds.
 
-`guardrails/` holds the checks on what Claude or the marketer writes, and nothing else. Each check has its own subfolder. So far there is only `guardrails/segment`, with the segment rule and its check.
+`guardrails/` holds the checks on what Claude or the marketer writes, and nothing else. Each check has its own subfolder. `segment` checks the segment rule and `message` checks the channels and the texts.
 
-Decisions 4, 5 and 9 in [DECISIONS.md](DECISIONS.md) explain what each module is responsible for and why the folders are split this way.
+`composer` lets the LLM choose its next step by calling a tool. Each tool has its own `tool_*.go` file, `composer/tools.go` lists them, and the prompt is in `composer/prompts/`. No tool may send, approve or save anything.
+
+Decisions 4, 5, 9 and 14 in [DECISIONS.md](DECISIONS.md) explain what each module is responsible for and why the folders are split this way.
 
 - A module never imports GORM, Echo or an LLM SDK. The programs in `cmd/` pick the technology.
 - The prompt belongs to `composer` and the checks on the LLM's answer to `guardrails/`. Neither goes in `ai/`.

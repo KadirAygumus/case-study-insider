@@ -1,0 +1,123 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
+)
+
+const bursaRule = `{"conditions":[{"field":"city","op":"in","values":["Bursa"],"days":0}]}`
+
+// llmFunc is a model that answers every turn with the same function.
+type llmFunc func(ctx context.Context) ([]composer.ToolCall, error)
+
+func (f llmFunc) Name() string { return "test" }
+
+func (f llmFunc) Start(string, []composer.Tool, string) composer.Conversation { return f }
+
+func (f llmFunc) Next(ctx context.Context, _ composer.Reply) ([]composer.ToolCall, error) {
+	return f(ctx)
+}
+
+func calls(tool, input string) llmFunc {
+	return func(context.Context) ([]composer.ToolCall, error) {
+		return []composer.ToolCall{{ID: "1", Name: tool, Input: json.RawMessage(input)}}, nil
+	}
+}
+
+var fortyPeople = countFunc(func(context.Context, segment.Rule) (audience.Reach, error) {
+	return audience.Reach{Matched: 40, SMS: 30, Email: 20, Both: 10}, nil
+})
+
+func postCompose(ctx context.Context, llm composer.LLM, people audience.Store, body string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/campaigns/compose", strings.NewReader(body))
+	campaigns := composer.New(llm, people, composer.Limits{Counts: 5, Questions: 2})
+	New(nil, people, campaigns).ServeHTTP(rec, req)
+	return rec
+}
+
+func TestComposeReturnsAQuestion(t *testing.T) {
+	rec := postCompose(t.Context(), calls("ask_marketer", `{"question":"SMS mi?"}`), fortyPeople, `{"request":"Bursa"}`)
+
+	checkResponse(t, rec, http.StatusOK, `{"llm":"test","question":"SMS mi?","proposal":null,"counts":[]}`)
+}
+
+func TestComposeReturnsAProposal(t *testing.T) {
+	llm := llmFunc(func(context.Context) ([]composer.ToolCall, error) {
+		return []composer.ToolCall{
+			{ID: "1", Name: "count_people", Input: json.RawMessage(bursaRule)},
+			{ID: "2", Name: "propose_campaign", Input: json.RawMessage(`{"rule":` + bursaRule +
+				`,"channels":"sms_only","sms":"Merhaba","email_subject":"","email_body":"","notes":["Not"]}`)},
+		}, nil
+	})
+	rec := postCompose(t.Context(), llm, fortyPeople,
+		`{"request":"Bursa","answers":[{"question":"Kanal?","answer":"SMS"}]}`)
+
+	reach := `"reach":{"matched":40,"sms":30,"email":20,"both":10}`
+	checkResponse(t, rec, http.StatusOK, `{"llm":"test","question":"","proposal":{"rule":`+bursaRule+
+		`,"channels":"sms_only","sms":"Merhaba","email_subject":"","email_body":"","notes":["Not"],`+reach+
+		`},"counts":[{"rule":`+bursaRule+`,`+reach+`}]}`)
+}
+
+func TestComposeRefusesBadRequests(t *testing.T) {
+	llm := llmFunc(func(context.Context) ([]composer.ToolCall, error) {
+		t.Error("the model was called for a bad request")
+		return nil, errors.New("called")
+	})
+	tests := []struct {
+		name, body string
+		status     int
+		want       string
+	}{
+		{"empty request", `{"request":""}`, http.StatusBadRequest, `{"error":"request is empty"}`},
+		{"unknown field", `{"request":"Bursa","send":true}`, http.StatusBadRequest, `{"error":"read request as JSON: json: unknown field \"send\""}`},
+		{"too large", `{"request":"Bursa"}` + strings.Repeat(" ", 64*1024), http.StatusRequestEntityTooLarge, `{"error":"request is larger than 64 KB"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkResponse(t, postCompose(t.Context(), llm, fortyPeople, tt.body), tt.status, tt.want)
+		})
+	}
+}
+
+func TestComposeFailsWithoutLeakingTheCause(t *testing.T) {
+	secret := errors.New("key sk-secret for db:5432")
+	brokenCount := countFunc(func(context.Context, segment.Rule) (audience.Reach, error) { return audience.Reach{}, secret })
+	brokenLLM := llmFunc(func(context.Context) ([]composer.ToolCall, error) { return nil, secret })
+
+	tests := []struct {
+		name   string
+		llm    composer.LLM
+		people audience.Store
+		status int
+		want   string
+	}{
+		{"model fails", brokenLLM, fortyPeople, http.StatusBadGateway, `{"error":"the assistant can't be reached"}`},
+		{"no valid answer", calls("send_campaign", `{}`), fortyPeople, http.StatusBadGateway, `{"error":"the assistant gave no valid answer"}`},
+		{"count fails", calls("count_people", bursaRule), brokenCount, http.StatusInternalServerError, `{"error":"could not prepare the campaign"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkResponse(t, postCompose(t.Context(), tt.llm, tt.people, `{"request":"Bursa"}`), tt.status, tt.want)
+		})
+	}
+}
+
+func TestComposeStopsWhenTheClientLeaves(t *testing.T) {
+	ctx, leave := context.WithCancel(t.Context())
+	rec := postCompose(ctx, llmFunc(func(ctx context.Context) ([]composer.ToolCall, error) {
+		leave()
+		return nil, ctx.Err()
+	}), fortyPeople, `{"request":"Bursa"}`)
+
+	checkResponse(t, rec, statusClientClosedRequest, "")
+}

@@ -224,3 +224,42 @@ Each test file is in the same folder as the code it tests. Helper functions that
 **The answer has only numbers.** The alternative was adding a few example people, which would make an audience easier to check. But it would show names and contact details to anyone who can reach the API.
 
 **What we give up:** a marketer can't see who is in the audience, only how many.
+
+## 14. Claude works with tools
+
+Claude chooses its next step itself, by calling one of three tools:
+
+- `count_people` checks a segment rule and returns the four numbers.
+- `ask_marketer` asks the marketer a question.
+- `propose_campaign` hands over the rule, the channels, the messages and notes.
+
+**Alternative:** one call that returns a proposal, after which our code counts. It is faster, cheaper and simpler.
+
+**Why tools**
+
+- Claude has to see the count before it can ask a useful question, such as "nobody matches 7 days, but 30 days would reach 7 people".
+- A later ability, such as email templates, becomes one more tool.
+
+**What keeps it safe**
+
+- No tool can send, approve or save anything.
+- Every call goes through the guardrails. If one fails, Claude gets the reason. A proposal gets only one more try.
+- Claude is told never to loosen a rule without asking. An instruction can be ignored, so the marketer also sees every rule it counted.
+- The number in a proposal is always counted by our code.
+- At most 5 counts for each request and 2 questions for each campaign. Both are starting guesses that can be changed with `MAX_COUNTS` and `MAX_QUESTIONS`.
+
+**What we give up:** simple requests need at least two turns, so they take longer and cost more. The mock LLM also has to play the tool calls.
+
+## 15. When Claude asks a question
+
+It asks only when a wrong guess would change who gets a message, or on which channel. For anything else it chooses, and writes its assumption in the notes.
+
+**Alternatives:** never asking and only showing assumptions, which are easy to miss, or asking about everything unclear, which makes the tool slow to use.
+
+## 16. Choosing the channels
+
+Some people agreed to both SMS and email. A proposal says how to reach them: both, only SMS, only email, SMS first or email first. "Email first" means an email, or an SMS for people who didn't agree to email. The marketer sees this choice and can change it.
+
+**Alternative:** always using every channel a person agreed to. But a marketer may want each person to get only one message.
+
+**What we give up:** "first" is about consent, not about delivery. If an email fails, no SMS is sent instead.

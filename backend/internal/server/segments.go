@@ -1,8 +1,6 @@
 package server
 
 import (
-	"errors"
-	"io"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
@@ -12,11 +10,7 @@ import (
 )
 
 // A rule that lists all 81 cities takes about 1 KB.
-const maxRuleBytes = 16 * 1024
-
-// Not an official status. nginx uses it too, so the request log shows neither a
-// success nor a server error when a client leaves early.
-const statusClientClosedRequest = 499
+const maxRuleKB = 16
 
 type reachResponse struct {
 	Matched int `json:"matched"`
@@ -30,13 +24,9 @@ type reachResponse struct {
 // details.
 func previewSegment(people audience.Store) echo.HandlerFunc {
 	return func(c *echo.Context) error {
-		body, err := io.ReadAll(http.MaxBytesReader(c.Response(), c.Request().Body, maxRuleBytes))
+		body, status, err := readBody(c, maxRuleKB)
 		if err != nil {
-			var tooLarge *http.MaxBytesError
-			if errors.As(err, &tooLarge) {
-				return sendError(c, http.StatusRequestEntityTooLarge, "request is larger than 16 KB")
-			}
-			return sendError(c, http.StatusBadRequest, "could not read the request")
+			return sendError(c, status, err.Error())
 		}
 
 		rule, err := segment.ParseRule(body)
@@ -56,8 +46,4 @@ func previewSegment(people audience.Store) echo.HandlerFunc {
 		}
 		return c.JSON(http.StatusOK, reachResponse(reach))
 	}
-}
-
-func sendError(c *echo.Context, status int, message string) error {
-	return c.JSON(status, map[string]string{"error": message})
 }

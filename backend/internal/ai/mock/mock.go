@@ -1,0 +1,194 @@
+// Package mock is an LLM that plays prepared scripts, so the app and its tests
+// work without an API key. It doesn't understand language: it knows two requests.
+package mock
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
+)
+
+const (
+	// CaseExample is the request from the case. It names no channel.
+	CaseExample = "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara %30 indirim hatırlatması gönder. Samimi ama kısa olsun."
+
+	// EmptyExample matches nobody among the fake users.
+	EmptyExample = "Son 7 günde sepetine ürün ekleyip alışveriş yapmayan Kilis'teki kullanıcılara SMS ile %20 indirim gönder."
+)
+
+type LLM struct{}
+
+var _ composer.LLM = LLM{}
+
+func (LLM) Name() string { return "mock" }
+
+func (LLM) Start(_ string, _ []composer.Tool, request string) composer.Conversation {
+	return &conversation{request: request}
+}
+
+type conversation struct {
+	request string
+	reaches []reach
+}
+
+type reach struct {
+	Matched int `json:"matched"`
+	SMS     int `json:"sms"`
+	Email   int `json:"email"`
+	Both    int `json:"both"`
+}
+
+func (c *conversation) Next(ctx context.Context, reply composer.Reply) ([]composer.ToolCall, error) {
+	// Every result the scripts wait for is a count.
+	for _, result := range reply.Results {
+		var counted reach
+		if result.IsError {
+			return nil, fmt.Errorf("mock can't continue: %s", result.Content)
+		}
+		if err := json.Unmarshal([]byte(result.Content), &counted); err != nil {
+			return nil, fmt.Errorf("read count: %w", err)
+		}
+		c.reaches = append(c.reaches, counted)
+	}
+	if reply.Text != "" {
+		return nil, errors.New("mock always calls a tool")
+	}
+
+	var request struct {
+		Request string            `json:"request"`
+		Answers []composer.Answer `json:"answers"`
+	}
+	if err := json.Unmarshal([]byte(c.request), &request); err != nil {
+		return nil, fmt.Errorf("read request: %w", err)
+	}
+
+	// After an unknown request, the marketer can answer with a known one.
+	texts := []string{request.Request}
+	for _, answer := range request.Answers {
+		texts = append(texts, answer.Answer)
+	}
+	for i, text := range texts {
+		answer := strings.ToLower(strings.Join(texts[i+1:], " "))
+		switch strings.TrimSpace(text) {
+		case CaseExample:
+			return c.caseExample(answer)
+		case EmptyExample:
+			return c.emptyExample(answer)
+		}
+	}
+	return ask("Bu bir mock LLM ve yalnızca şu iki isteği biliyor:\n\n1. " + CaseExample + "\n2. " + EmptyExample + "\n\nHangisini deneyelim?")
+}
+
+func (c *conversation) caseExample(answer string) ([]composer.ToolCall, error) {
+	rule := cartRule("İstanbul", 30)
+	if len(c.reaches) == 0 {
+		return call("count_people", rule)
+	}
+	if found := c.reaches[0]; answer == "" && found.Both > 0 {
+		return ask(fmt.Sprintf("Bu kurala %d kişi uyuyor: %d kişi SMS'e, %d kişi e-postaya, %d kişi ikisine de izin vermiş. "+
+			"İkisini de mi gönderelim, yalnızca birini mi, yoksa önce birini, izin yoksa diğerini mi?",
+			found.Matched, found.SMS, found.Email, found.Both))
+	}
+
+	channels, note := chooseChannels(answer)
+	draft := message.Draft{
+		Channels:     channels,
+		SMS:          "Merhaba {{first_name}}, sepetindekiler seni özledi! %30 indirimle şimdi tamamlayabilirsin.",
+		EmailSubject: "{{first_name}}, sepetinde %30 indirim var",
+		EmailBody:    "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler seni bekliyor. Üstelik şimdi %30 indirimli.\n\nGörüşmek üzere!",
+	}
+	switch channels {
+	case message.SMSOnly:
+		draft.EmailSubject, draft.EmailBody = "", ""
+	case message.EmailOnly:
+		draft.SMS = ""
+	}
+	return propose(rule, draft, note)
+}
+
+func (c *conversation) emptyExample(answer string) ([]composer.ToolCall, error) {
+	draft := message.Draft{
+		Channels: message.SMSOnly,
+		SMS:      "Merhaba {{first_name}}, sepetindeki ürünlerde şimdi %20 indirim var!",
+	}
+	switch {
+	case strings.Contains(answer, "60"):
+		return propose(cartRule("Kilis", 60), draft, "Süreyi cevabına göre 60 gün yaptım.")
+	case answer != "":
+		return propose(cartRule("Kilis", 30), draft, "Süreyi 30 gün yaptım.")
+	}
+
+	switch len(c.reaches) {
+	case 0:
+		return call("count_people", cartRule("Kilis", 7))
+	case 1:
+		if c.reaches[0].Matched > 0 {
+			return propose(cartRule("Kilis", 7), draft, "Kuralı istediğin gibi bıraktım.")
+		}
+		return call("count_people", cartRule("Kilis", 30))
+	case 2:
+		return call("count_people", cartRule("Kilis", 60))
+	default:
+		return ask(fmt.Sprintf("Son 7 günde bu kurala uyan kimse yok. Süreyi 30 gün yaparsak %d kişi, 60 gün yaparsak %d kişi oluyor. Hangisini istersin?",
+			c.reaches[1].Matched, c.reaches[2].Matched))
+	}
+}
+
+// chooseChannels only looks for a few words.
+func chooseChannels(answer string) (message.Channels, string) {
+	sms := strings.Index(answer, "sms")
+	email := max(strings.Index(answer, "posta"), strings.Index(answer, "mail"))
+	first := strings.Contains(answer, "önce")
+	switch {
+	case first && sms >= 0 && (email < 0 || sms < email):
+		return message.SMSFirst, "Önce SMS, izin yoksa e-posta gönderilecek."
+	case first && email >= 0:
+		return message.EmailFirst, "Önce e-posta, izin yoksa SMS gönderilecek."
+	case strings.Contains(answer, "kisi"), sms >= 0 && email >= 0:
+		return message.Both, "İki kanala da izin verenler iki mesaj alacak."
+	case sms >= 0:
+		return message.SMSOnly, "Yalnızca SMS gönderilecek."
+	case email >= 0:
+		return message.EmailOnly, "Yalnızca e-posta gönderilecek."
+	default:
+		return message.EmailFirst, "Kanalı cevabından anlayamadım. Önce e-posta, izin yoksa SMS gönderileceğini varsaydım."
+	}
+}
+
+// cartRule matches people who added something to their cart but didn't buy.
+func cartRule(city string, days int) map[string]any {
+	return map[string]any{"conditions": []segment.Condition{
+		{Field: segment.City, Op: segment.In, Values: []string{city}},
+		{Field: segment.CartAdd, Op: segment.WithinDays, Days: days},
+		{Field: segment.Purchase, Op: segment.NotWithinDays, Days: days},
+	}}
+}
+
+func ask(question string) ([]composer.ToolCall, error) {
+	return call("ask_marketer", map[string]any{"question": question})
+}
+
+func propose(rule map[string]any, draft message.Draft, note string) ([]composer.ToolCall, error) {
+	return call("propose_campaign", map[string]any{
+		"rule":          rule,
+		"channels":      draft.Channels,
+		"sms":           draft.SMS,
+		"email_subject": draft.EmailSubject,
+		"email_body":    draft.EmailBody,
+		"notes":         []string{note},
+	})
+}
+
+func call(tool string, input map[string]any) ([]composer.ToolCall, error) {
+	data, err := json.Marshal(input)
+	if err != nil {
+		return nil, err
+	}
+	return []composer.ToolCall{{ID: "mock", Name: tool, Input: data}}, nil
+}

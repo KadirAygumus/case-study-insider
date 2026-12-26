@@ -4,7 +4,7 @@ Case study: AI Native - Software Engineer.
 
 A tool that turns a marketer's plain-language request into an SMS and email campaign. Claude proposes the audience and the messages, a person approves them, and a queue sends them to a mock provider. See [docs/PROJECT.md](docs/PROJECT.md) for the full requirements.
 
-**Status:** in progress. Only the foundation exists so far: a Go API that counts the people a segment rule matches, PostgreSQL with 5,000 fake users, and the test setup.
+**Status:** in progress. Only the foundation exists so far: a Go API that counts the people a segment rule matches and proposes a campaign with a mock LLM, PostgreSQL with 5,000 fake users, and the test setup.
 
 ## Run it
 
@@ -31,6 +31,20 @@ curl http://localhost:8080/segments/preview -d '{"conditions": [{"field": "city"
 ```
 
 On the day of the first start it returns `{"matched":187,"sms":128,"email":144,"both":103}`: everyone who matches, and how many of them agreed to SMS, to email and to both. The numbers change on later days, because the events get older.
+
+To turn a request into a campaign:
+
+```bash
+curl http://localhost:8080/campaigns/compose -d '{"request": "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'"'"'daki kullanıcılara %30 indirim hatırlatması gönder. Samimi ama kısa olsun."}'
+```
+
+It asks which channel to use, because the request doesn't say. Send the request again with the answer to get the proposal:
+
+```bash
+curl http://localhost:8080/campaigns/compose -d '{"request": "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'"'"'daki kullanıcılara %30 indirim hatırlatması gönder. Samimi ama kısa olsun.", "answers": [{"question": "Hangi kanal?", "answer": "Önce e-posta, izin yoksa SMS"}]}'
+```
+
+`"llm": "mock"` in the answer means that no real model was used. The mock only knows two requests, and lists them when you send another one.
 
 To stop everything and delete the local database:
 
@@ -60,8 +74,8 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 ## Known limitations
 
-- The campaign flow isn't built yet: the LLM layer, approval, sending, the mock provider and the web UI are all missing.
+- The campaign flow isn't built yet: the real Claude, approval, sending, the mock provider and the web UI are all missing.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
-- The API has no login, so anyone who can reach it can count people.
+- The API has no login, so anyone who can reach it can count people and prepare campaigns.
 - Port 8080 is fixed in `docker-compose.yml`.
 - The database password in `docker-compose.yml` is for local use only.

@@ -13,6 +13,8 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/KadirAygumus/case-study-insider/backend/internal/ai/mock"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/config"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/server"
@@ -51,7 +53,9 @@ func run() error {
 		HideBanner:      true,
 		GracefulTimeout: 5 * time.Second,
 	}
-	if err := start.Start(ctx, server.New(sqlDB, postgresql.NewAudienceStore(db))); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	people := postgresql.NewAudienceStore(db)
+	campaigns := composer.New(mock.LLM{}, people, composer.Limits{Counts: cfg.MaxCounts, Questions: cfg.MaxQuestions})
+	if err := start.Start(ctx, server.New(sqlDB, people, campaigns)); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
