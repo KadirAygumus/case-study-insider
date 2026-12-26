@@ -45,6 +45,7 @@ Decisions 4, 5, 9 and 14 in [DECISIONS.md](DECISIONS.md) explain what each modul
 
 ## Rules for working in this repo
 
+- Before changing anything, say what you are going to do: which files, what changes and why. Then wait for approval. This also applies to extra steps you think of while working.
 - Do only what was asked. Don't add extra files, folders, features or changes. If something else seems useful, suggest it and wait for approval.
 - Create files and folders only when work on that part starts. No empty folders or placeholders: backend files come with the backend work, frontend files with the frontend work.
 - Commit in small, meaningful steps. Never squash, force push or otherwise rewrite history.
