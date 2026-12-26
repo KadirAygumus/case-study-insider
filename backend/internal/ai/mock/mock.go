@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
@@ -28,7 +29,7 @@ var _ composer.LLM = LLM{}
 
 func (LLM) Name() string { return "mock" }
 
-func (LLM) Start(_ string, _ []composer.Tool, request string) composer.Conversation {
+func (LLM) Start(_ string, _ []tools.Tool, request string) composer.Conversation {
 	return &conversation{request: request}
 }
 

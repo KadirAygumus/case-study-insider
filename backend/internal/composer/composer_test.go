@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
@@ -30,15 +31,15 @@ type script struct {
 	turns        [][]ToolCall
 	err          error
 	instructions string
-	tools        []Tool
+	tools        []tools.Tool
 	request      string
 	replies      []Reply
 }
 
 func (s *script) Name() string { return "script" }
 
-func (s *script) Start(instructions string, tools []Tool, request string) Conversation {
-	s.instructions, s.tools, s.request = instructions, tools, request
+func (s *script) Start(instructions string, available []tools.Tool, request string) Conversation {
+	s.instructions, s.tools, s.request = instructions, available, request
 	return s
 }
 
@@ -98,8 +99,8 @@ func TestCountThenPropose(t *testing.T) {
 	rule, _ := segment.ParseRule([]byte(bursa30))
 	msg, _ := message.New(message.Draft{Channels: message.SMSOnly, SMS: "Merhaba {{first_name}}"})
 	want := Result{
-		Counts:   []Count{{Rule: rule, Reach: reach}},
-		Proposal: &Proposal{Rule: rule, Message: msg, Reach: reach, Notes: []string{"Yalnızca SMS seçildi."}},
+		Counts:   []tools.Count{{Rule: rule, Reach: reach}},
+		Proposal: &tools.Proposal{Rule: rule, Message: msg, Reach: reach, Notes: []string{"Yalnızca SMS seçildi."}},
 	}
 	if !reflect.DeepEqual(result, want) {
 		t.Errorf("Compose() = %+v, want %+v", result, want)

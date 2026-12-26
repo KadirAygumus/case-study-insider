@@ -1,4 +1,4 @@
-package composer
+package tools
 
 import (
 	"context"
@@ -30,24 +30,24 @@ var proposeCampaignTool = Tool{
 		"notes": map[string]any{
 			"type":        "array",
 			"items":       map[string]any{"type": "string"},
-			"description": "What the marketer should know: your assumptions, and any part of the request you couldn't follow. In the marketer's language, each at most 500 characters.",
+			"description": "What the marketer should know: your assumptions, and any part of the request you couldn't follos. In the marketer's language, each at most 500 characters.",
 		},
 	}),
 }
 
-func (w *work) propose(ctx context.Context, input json.RawMessage) error {
-	w.proposals++
+func (s *Session) proposeCampaign(ctx context.Context, input json.RawMessage) error {
+	s.proposals++
 	proposal, err := parseProposal(input)
 	if err != nil {
-		if w.proposals >= maxProposals {
+		if s.proposals >= maxProposals {
 			return fmt.Errorf("%w: %w", ErrNoAnswer, err)
 		}
-		return mistake{err}
+		return Mistake{err}
 	}
-	if proposal.Reach, err = w.people.CountReach(ctx, proposal.Rule); err != nil {
+	if proposal.Reach, err = s.people.CountReach(ctx, proposal.Rule); err != nil {
 		return err
 	}
-	w.result.Proposal = &proposal
+	s.Result.Proposal = &proposal
 	return nil
 }
 

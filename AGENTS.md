@@ -24,7 +24,7 @@ The backend is a modular monolith with four modules under `backend/internal/`: `
 
 `guardrails/` holds the checks on what Claude or the marketer writes, and nothing else. Each check has its own subfolder. `segment` checks the segment rule and `message` checks the channels and the texts.
 
-`composer` lets the LLM choose its next step by calling a tool. Each tool has its own `tool_*.go` file, `composer/tools.go` lists them, and the prompt is in `composer/prompts/`. No tool may send, approve or save anything.
+`composer` lets the LLM choose its next step by calling a tool. Each tool has its own file in `composer/tools/`, and each task has its own prompt in `composer/prompts/`. No tool may send, approve or save anything.
 
 Decisions 4, 5, 9 and 14 in [DECISIONS.md](DECISIONS.md) explain what each module is responsible for and why the folders are split this way.
 

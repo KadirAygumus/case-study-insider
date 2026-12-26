@@ -1,43 +1,10 @@
-package composer
+package tools
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
-	"fmt"
 	"slices"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
-
-// tools is everything the model can do. None of them sends, approves or changes
-// anything. Each has its own file, with its description and its code.
-var tools = []Tool{countPeopleTool, askMarketerTool, proposeCampaignTool}
-
-func (w *work) run(ctx context.Context, call ToolCall) (string, error) {
-	switch call.Name {
-	case countPeopleTool.Name:
-		return w.count(ctx, call.Input)
-	case askMarketerTool.Name:
-		return "", w.ask(call.Input)
-	case proposeCampaignTool.Name:
-		return "", w.propose(ctx, call.Input)
-	default:
-		return "", mistake{fmt.Errorf("unknown tool %q", call.Name)}
-	}
-}
-
-// mistake is an error the model can correct, so it gets the reason back.
-type mistake struct{ error }
-
-func decode(input json.RawMessage, target any) error {
-	dec := json.NewDecoder(bytes.NewReader(input))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(target); err != nil {
-		return fmt.Errorf("read input as JSON: %w", err)
-	}
-	return nil
-}
 
 // ruleSchema describes a segment rule, which two tools take.
 var ruleSchema = object(map[string]any{

@@ -81,7 +81,7 @@
 
 - A module never writes to another module's tables.
 - Interfaces are defined by the module that uses them, and only where needed: the LLM, the database, the provider and calls between modules.
-- Modules contain plain files, not their own layers of folders.
+- Modules contain plain files, not their own layers of folders. The one exception is `composer/tools` (decision 14).
 - Checks that several modules need are in `guardrails/`, not in one of the modules (decision 9).
 
 **One deliberate exception:** approving a campaign and queueing its messages must share a transaction (decision 2), so `campaign` and `delivery` meet there, in a single function in `db/postgresql` (decision 5).
@@ -247,6 +247,8 @@ Claude chooses its next step itself, by calling one of three tools:
 - Claude is told never to loosen a rule without asking. An instruction can be ignored, so the marketer also sees every rule it counted.
 - The number in a proposal is always counted by our code.
 - At most 5 counts for each request and 2 questions for each campaign. Both are starting guesses that can be changed with `MAX_COUNTS` and `MAX_QUESTIONS`.
+
+**Where they live:** each tool has its own file in `composer/tools`, with its description and its code. `composer` itself only runs the conversation. The alternative was keeping them next to the other `composer` files, but that made the folder hard to read. In Go a folder is a separate package, so what the two share had to become public.
 
 **What we give up:** simple requests need at least two turns, so they take longer and cost more. The mock LLM also has to play the tool calls.
 

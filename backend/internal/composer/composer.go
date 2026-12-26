@@ -13,26 +13,23 @@ import (
 	"unicode/utf8"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
 )
 
 const (
 	maxTextLength = 2000
 
-	// Turns for questions and mistakes, on top of the counts and the proposals.
-	spareTurns = 3
+	// Turns for proposals, questions and mistakes, on top of the counts.
+	spareTurns = 5
 )
 
-//go:embed prompts/instructions.md
+//go:embed prompts/compose.md
 var instructions string
 
-// Limits keep the model from working forever. Counts is for one request to the
-// API, and Questions for everything the marketer answers about one campaign.
-type Limits struct {
-	Counts    int
-	Questions int
-}
+type (
+	Limits = tools.Limits
+	Result = tools.Result
+)
 
 // Request is what the marketer wrote. Nothing is stored between requests, so a
 // marketer who answers a question sends the first text again with the answers.
@@ -46,28 +43,6 @@ type Answer struct {
 	Answer   string `json:"answer"`
 }
 
-// Result has either a question for the marketer or a proposal. Counts are all the
-// rules the model tried, so the marketer can see when it changed one.
-type Result struct {
-	Question string
-	Proposal *Proposal
-	Counts   []Count
-}
-
-// Proposal has passed every check. Reach is counted here, not copied from the
-// model.
-type Proposal struct {
-	Rule    segment.Rule
-	Message message.Message
-	Reach   audience.Reach
-	Notes   []string
-}
-
-type Count struct {
-	Rule  segment.Rule
-	Reach audience.Reach
-}
-
 // RequestError says what is wrong with the marketer's request.
 type RequestError struct{ reason string }
 
@@ -75,7 +50,7 @@ func (e RequestError) Error() string { return e.reason }
 
 var (
 	ErrLLM      = errors.New("the LLM failed")
-	ErrNoAnswer = errors.New("the LLM gave no valid answer")
+	ErrNoAnswer = tools.ErrNoAnswer
 )
 
 type Composer struct {
@@ -103,10 +78,10 @@ func (c *Composer) Compose(ctx context.Context, request Request) (Result, error)
 		return Result{}, err
 	}
 
-	conversation := c.llm.Start(instructions, tools, text)
-	work := work{Composer: c, answers: len(request.Answers)}
+	conversation := c.llm.Start(instructions, tools.All, text)
+	session := tools.NewSession(c.people, c.limits, len(request.Answers))
 	var reply Reply
-	for range c.limits.Counts + maxProposals + spareTurns {
+	for range c.limits.Counts + spareTurns {
 		calls, err := conversation.Next(ctx, reply)
 		if err != nil {
 			return Result{}, fmt.Errorf("%w: %w", ErrLLM, err)
@@ -116,13 +91,13 @@ func (c *Composer) Compose(ctx context.Context, request Request) (Result, error)
 			reply.Text = "Answer by calling one of the tools."
 		}
 		for _, call := range calls {
-			content, err := work.run(ctx, call)
-			var wrong mistake
+			content, err := session.Run(ctx, call.Name, call.Input)
+			var wrong tools.Mistake
 			if err != nil && !errors.As(err, &wrong) {
 				return Result{}, err
 			}
-			if work.done() {
-				return work.result, nil
+			if session.Done() {
+				return session.Result, nil
 			}
 			if err != nil {
 				content = wrong.Error()
@@ -168,13 +143,3 @@ func (c *Composer) requestAsJSON(request Request) (string, error) {
 	}{audience.PeriodStart(c.now(), 0).Format(time.DateOnly), request.Text, request.Answers})
 	return string(text), err
 }
-
-// work is what happened so far in one call to Compose.
-type work struct {
-	*Composer
-	answers   int
-	proposals int
-	result    Result
-}
-
-func (w *work) done() bool { return w.result.Question != "" || w.result.Proposal != nil }

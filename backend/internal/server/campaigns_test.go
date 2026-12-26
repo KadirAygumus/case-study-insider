@@ -11,6 +11,7 @@ import (
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
@@ -21,7 +22,7 @@ type llmFunc func(ctx context.Context) ([]composer.ToolCall, error)
 
 func (f llmFunc) Name() string { return "test" }
 
-func (f llmFunc) Start(string, []composer.Tool, string) composer.Conversation { return f }
+func (f llmFunc) Start(string, []tools.Tool, string) composer.Conversation { return f }
 
 func (f llmFunc) Next(ctx context.Context, _ composer.Reply) ([]composer.ToolCall, error) {
 	return f(ctx)

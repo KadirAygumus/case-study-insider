@@ -1,4 +1,4 @@
-package composer
+package tools
 
 import (
 	"encoding/json"
@@ -15,19 +15,19 @@ var askMarketerTool = Tool{
 	}),
 }
 
-func (w *work) ask(input json.RawMessage) error {
+func (s *Session) askMarketer(input json.RawMessage) error {
 	var question struct {
 		Question string `json:"question"`
 	}
 	if err := decode(input, &question); err != nil {
-		return mistake{err}
+		return Mistake{err}
 	}
-	if w.answers >= w.limits.Questions {
-		return mistake{errors.New("no questions left, so propose a campaign and explain your assumptions in the notes")}
+	if s.answers >= s.limits.Questions {
+		return Mistake{errors.New("no questions left, so propose a campaign and explain your assumptions in the notes")}
 	}
 	if err := message.CheckNote(question.Question); err != nil {
-		return mistake{err}
+		return Mistake{err}
 	}
-	w.result.Question = question.Question
+	s.Result.Question = question.Question
 	return nil
 }

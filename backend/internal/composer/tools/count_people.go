@@ -1,4 +1,4 @@
-package composer
+package tools
 
 import (
 	"context"
@@ -15,20 +15,20 @@ var countPeopleTool = Tool{
 	Schema:      ruleSchema,
 }
 
-func (w *work) count(ctx context.Context, input json.RawMessage) (string, error) {
-	left := w.limits.Counts - len(w.result.Counts)
+func (s *Session) countPeople(ctx context.Context, input json.RawMessage) (string, error) {
+	left := s.limits.Counts - len(s.Result.Counts)
 	if left <= 0 {
-		return "", mistake{errors.New("no counts left, so ask the marketer or propose a campaign")}
+		return "", Mistake{errors.New("no counts left, so ask the marketer or propose a campaign")}
 	}
 	rule, err := segment.ParseRule(input)
 	if err != nil {
-		return "", mistake{err}
+		return "", Mistake{err}
 	}
-	reach, err := w.people.CountReach(ctx, rule)
+	reach, err := s.people.CountReach(ctx, rule)
 	if err != nil {
 		return "", err
 	}
-	w.result.Counts = append(w.result.Counts, Count{Rule: rule, Reach: reach})
+	s.Result.Counts = append(s.Result.Counts, Count{Rule: rule, Reach: reach})
 	return fmt.Sprintf(`{"matched":%d,"sms":%d,"email":%d,"both":%d,"counts_left":%d}`,
 		reach.Matched, reach.SMS, reach.Email, reach.Both, left-1), nil
 }
