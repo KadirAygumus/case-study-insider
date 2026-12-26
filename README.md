@@ -4,7 +4,7 @@ Case study: AI Native - Software Engineer.
 
 A tool that turns a marketer's plain-language request into an SMS and email campaign. Claude proposes the audience and the messages, a person approves them, and a queue sends them to a mock provider. See [docs/PROJECT.md](docs/PROJECT.md) for the full requirements.
 
-**Status:** in progress. Only the foundation exists so far: a Go API with a health check, PostgreSQL with 5,000 fake users, and the test setup.
+**Status:** in progress. Only the foundation exists so far: a Go API that counts the people a segment rule matches, PostgreSQL with 5,000 fake users, and the test setup.
 
 ## Run it
 
@@ -23,6 +23,14 @@ curl http://localhost:8080/health
 ```
 
 It returns `{"status":"ok"}`, or status 503 with `{"status":"unavailable"}` when the database can't be reached.
+
+To count the people in İstanbul who added something to their cart in the last 30 days but didn't buy:
+
+```bash
+curl http://localhost:8080/segments/preview -d '{"conditions": [{"field": "city", "op": "in", "values": ["İstanbul"]}, {"field": "cart_add", "op": "within_days", "days": 30}, {"field": "purchase", "op": "not_within_days", "days": 30}]}'
+```
+
+On the day of the first start it returns `{"matched":187,"sms":128,"email":144,"both":103}`: everyone who matches, and how many of them agreed to SMS, to email and to both. The numbers change on later days, because the events get older.
 
 To stop everything and delete the local database:
 
@@ -52,7 +60,8 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 ## Known limitations
 
-- The campaign flow isn't built yet: audience rules, the LLM layer, approval, sending, the mock provider and the web UI are all missing.
+- The campaign flow isn't built yet: the LLM layer, approval, sending, the mock provider and the web UI are all missing.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
+- The API has no login, so anyone who can reach it can count people.
 - Port 8080 is fixed in `docker-compose.yml`.
 - The database password in `docker-compose.yml` is for local use only.

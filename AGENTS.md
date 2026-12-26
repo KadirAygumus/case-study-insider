@@ -6,7 +6,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Current state
 
-`backend/` has a Go API that only serves `GET /health`, and a `setup` program that runs before it, creates the tables and adds 5,000 fake users the first time. It uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which will hold both the data and the queue. `guardrails/segment` can check a segment rule, and `db/postgresql` can count the people it matches, but so far only the tests use them. Ask before adding other libraries.
+`backend/` has a Go API with `GET /health` and `POST /segments/preview`, which counts the people a segment rule matches. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. It uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which will hold both the data and the queue. Ask before adding other libraries.
 
 ## Commands
 

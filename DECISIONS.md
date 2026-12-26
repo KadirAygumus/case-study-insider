@@ -214,3 +214,13 @@ Each test file is in the same folder as the code it tests. Helper functions that
 **Event dates count back from the installation day.** They cover the 120 days before it. The alternative was fixed dates, but soon "the last 30 days" would find nobody.
 
 **What we give up:** the events still get older after the installation. After a few months, "the last 30 days" finds nobody until the database is deleted and created again, which also deletes its campaigns.
+
+## 13. The segment preview
+
+`POST /segments/preview` takes a segment rule and returns the four numbers from decision 11.
+
+**A bad rule gets the reason back,** such as `condition 1: unknown city "Istanbul"`. The alternative was only "invalid rule", but then nobody would know what to fix. When the database fails, the answer is general and the cause is only logged, because it can contain connection details.
+
+**The answer has only numbers.** The alternative was adding a few example people, which would make an audience easier to check. But it would show names and contact details to anyone who can reach the API.
+
+**What we give up:** a marketer can't see who is in the audience, only how many.

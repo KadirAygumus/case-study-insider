@@ -51,7 +51,7 @@ func run() error {
 		HideBanner:      true,
 		GracefulTimeout: 5 * time.Second,
 	}
-	if err := start.Start(ctx, server.New(sqlDB)); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := start.Start(ctx, server.New(sqlDB, postgresql.NewAudienceStore(db))); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
