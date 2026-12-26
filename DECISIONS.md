@@ -202,3 +202,15 @@ Each test file is in the same folder as the code it tests. Helper functions that
 **The count returns four numbers:** people who match, and how many of them agreed to SMS, to email and to both. One number would promise more messages than consent allows. The number for both is needed when a campaign should use only one channel for each person.
 
 **A count stops when nobody is waiting for it anymore.** The alternative was a fixed limit of 5 seconds, but that number would have been a guess. What we give up: a very slow count keeps running while someone still waits for it.
+
+## 12. Fake users
+
+`docker compose up` adds 5,000 made-up people with cart adds and purchases, if there are no users yet. Their emails end in `@example.com` and their phones start with `+999`, a country code nobody uses.
+
+**A separate `setup` program creates the tables and adds the people.** The API starts only after it succeeds. The alternative was doing this inside the API at startup, but then every copy of the API would try to do it.
+
+**The people are the same on every installation.** Everyone who runs the project can compare the same numbers. The alternative was different people each time.
+
+**Event dates count back from the installation day.** They cover the 120 days before it. The alternative was fixed dates, but soon "the last 30 days" would find nobody.
+
+**What we give up:** the events still get older after the installation. After a few months, "the last 30 days" finds nobody until the database is deleted and created again, which also deletes its campaigns.

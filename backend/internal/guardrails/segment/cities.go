@@ -1,5 +1,7 @@
 package segment
 
+import "slices"
+
 // cities are the 81 provinces of Türkiye. A rule can only use these names, so a
 // misspelled city is an error instead of an empty audience.
 var cities = []string{
@@ -15,4 +17,9 @@ var cities = []string{
 	"Nevşehir", "Niğde", "Ordu", "Osmaniye", "Rize", "Sakarya", "Samsun",
 	"Siirt", "Sinop", "Sivas", "Şanlıurfa", "Şırnak", "Tekirdağ", "Tokat",
 	"Trabzon", "Tunceli", "Uşak", "Van", "Yalova", "Yozgat", "Zonguldak",
+}
+
+// Cities returns the cities a rule can use.
+func Cities() []string {
+	return slices.Clone(cities)
 }

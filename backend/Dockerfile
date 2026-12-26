@@ -4,11 +4,11 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -o /out/api ./cmd/api
+RUN CGO_ENABLED=0 go build -o /out/ ./cmd/...
 
 FROM alpine:3.23
 RUN adduser -D app
 USER app
-COPY --from=build /out/api /usr/local/bin/api
+COPY --from=build /out/ /usr/local/bin/
 EXPOSE 8080
 CMD ["api"]

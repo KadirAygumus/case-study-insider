@@ -18,6 +18,16 @@ services:
       timeout: 3s
       retries: 30
 
+  # Creates the tables and the fake users, then exits. The API waits for it.
+  setup:
+    build: ./backend
+    command: ["setup"]
+    environment:
+      DATABASE_URL: postgres://composer:composer@db:5432/composer?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     build: ./backend
     environment:
@@ -27,6 +37,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      setup:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
       interval: 5s
