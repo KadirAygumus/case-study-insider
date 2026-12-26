@@ -92,7 +92,7 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 - The campaign flow isn't built yet: approval, sending, the mock provider and the web UI are all missing.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
-- The connection to Claude is only tested against a fake API so far, and how often Claude is right hasn't been measured yet.
+- The automated tests use a fake Claude API. One request to the real Claude was checked by hand and gave a correct campaign, but how often Claude is right hasn't been measured yet.
 - The API has no login, so anyone who can reach it can count people and prepare campaigns.
 - Port 8080 is fixed in `docker-compose.yml`.
 - The database password in `docker-compose.yml` is for local use only.
