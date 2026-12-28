@@ -77,6 +77,42 @@ func TestEventNeedsKnownTypeAndUser(t *testing.T) {
 	}
 }
 
+func TestMessageRules(t *testing.T) {
+	db := testdb.New(t)
+	userID, err := testdb.AddUser(db, "ayse@example.com", "+999000000001")
+	if err != nil {
+		t.Fatalf("add user: %v", err)
+	}
+	token := "token"
+
+	tests := []struct {
+		name       string
+		userID     int64
+		channel    string
+		status     string
+		reason     string
+		claim      *string
+		constraint string
+	}{
+		{"queued SMS", userID, "sms", "queued", "", nil, ""},
+		{"the same SMS again", userID, "sms", "queued", "", nil, "messages_once_per_person"},
+		{"email to the same person", userID, "email", "sending", "", &token, ""},
+		{"unknown user", userID + 1, "sms", "queued", "", nil, "messages_user_id_fkey"},
+		{"unknown channel", userID, "push", "queued", "", nil, "messages_channel_check"},
+		{"unknown status", userID, "sms", "lost", "", nil, "messages_status_check"},
+		{"sending without a worker", userID, "sms", "sending", "", nil, "messages_claimed_while_sending"},
+		{"sent but still claimed", userID, "sms", "sent", "", &token, "messages_claimed_while_sending"},
+		{"skipped without a reason", userID, "sms", "skipped", "", nil, "messages_reason_given"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := db.Exec(`INSERT INTO messages (campaign_id, user_id, channel, subject, body, status, reason, claim)
+				VALUES (1, ?, ?, '', 'Merhaba', ?, ?, ?)`, tt.userID, tt.channel, tt.status, tt.reason, tt.claim).Error
+			checkConstraint(t, err, tt.constraint)
+		})
+	}
+}
+
 // checkConstraint expects err to come from the named constraint, or to be nil
 // when the name is empty.
 func checkConstraint(t *testing.T, err error, name string) {

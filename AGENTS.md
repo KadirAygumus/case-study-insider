@@ -6,7 +6,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Current state
 
-`backend/` has a Go API with `GET /health` and `POST /segments/preview`, which counts the people a segment rule matches, and `POST /campaigns/compose`, which turns the marketer's request into a question or a proposal, or changes the campaign that comes with it. It uses Claude when `ANTHROPIC_API_KEY` is set and `AI_ENABLED` isn't `false`, and otherwise a mock LLM that knows two requests and one change. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. It uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which will hold both the data and the queue, and Anthropic's Go library for Claude. Ask before adding other libraries.
+`backend/` has a Go API with `GET /health` and `POST /segments/preview`, which counts the people a segment rule matches, and `POST /campaigns/compose`, which turns the marketer's request into a question or a proposal, or changes the campaign that comes with it. It uses Claude when `ANTHROPIC_API_KEY` is set and `AI_ENABLED` isn't `false`, and otherwise a mock LLM that knows two requests and one change. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. It uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which holds both the data and the queue, and Anthropic's Go library for Claude. Ask before adding other libraries.
 
 ## Commands
 
@@ -16,7 +16,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Architecture
 
-The backend is a modular monolith with four modules under `backend/internal/`: `audience`, `composer`, `campaign` and `delivery`. `audience` and `composer` exist so far. Modules contain only business rules. Each replaceable technology has its own folder next to them, grouped by purpose:
+The backend is a modular monolith with four modules under `backend/internal/`: `audience`, `composer`, `campaign` and `delivery`. `audience` and `composer` exist, and `delivery` has its first part: writing each person's messages and the queue. Nothing sends them yet. Modules contain only business rules. Each replaceable technology has its own folder next to them, grouped by purpose:
 
 - `db/postgresql`: the PostgreSQL connection, with `migrations/`, `models/` (one file for each table) and `queries/` (one file for each module). `testdb/` creates temporary databases for the tests.
 - `ai/claude` and `ai/mock`: the LLM clients. `cmd/api` picks one.

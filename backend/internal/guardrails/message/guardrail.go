@@ -17,9 +17,9 @@ const (
 	maxNote         = 500
 )
 
-// The variable has 14 characters itself, so an SMS at the limit still fits after
-// a name of up to 14 characters replaces it.
-const firstName = "{{first_name}}"
+// FirstNameVariable is replaced by the person's name. It has 14 characters itself,
+// so an SMS at the limit still fits after a name of up to 14 characters replaces it.
+const FirstNameVariable = "{{first_name}}"
 
 var variable = regexp.MustCompile(`\{\{.*?\}\}`)
 
@@ -99,7 +99,7 @@ func checkText(name, text string, used bool, limit int) error {
 		err = fmt.Errorf("%s has %d characters, at most %d are allowed", name, length, limit)
 	}
 	for _, found := range variable.FindAllString(text, -1) {
-		if found != firstName {
+		if found != FirstNameVariable {
 			err = errors.Join(err, fmt.Errorf("%s has an unknown variable %s", name, found))
 		}
 	}

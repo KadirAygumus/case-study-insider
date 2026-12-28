@@ -49,7 +49,7 @@
 
 **Why not Goravel:** it comes with migrations, seeding, validation and a queue that can run on PostgreSQL, so it would be faster to start with. But its queue keeps jobs in its own table, separate from our messages. Decision 2 relies on both being in one row.
 
-**Why not only `pgx`:** every simple query would need more code by hand. We still write plain SQL, through GORM, for the queries that claim and send messages, so that the locking is visible.
+**Why not only `pgx`:** every simple query would need more code by hand. The query that takes messages from the queue was plain SQL at first, so that the locking is visible. It was hard to read, so it is now two GORM steps in one transaction: find and lock the messages, then mark them as taken. The locking is still visible in its `SKIP LOCKED` line. The cost is a few more short trips to the database.
 
 **What to watch for**
 
@@ -315,3 +315,28 @@ The marketer writes "make it shorter" or "add Ankara too" in the same place as t
 - **The number of people is made up**, so it needs no database and stays the same while the fake events get older.
 
 **What we give up:** 12 examples show clear mistakes, but not small differences between two models or prompts. Claude can also answer differently each time, so one run is only an indication.
+
+## 21. Sending the messages
+
+`messages` has one row for each person and channel. It is both the queue and the record of what happened. The table and the queue exist. The provider, the workers and the rate limit are the next steps.
+
+**The rate limit:** the database gives each message a sending time, 10 ms apart for each channel, and workers reserve 10 at once.
+
+**Alternative:** one worker for each channel, which counts in its own memory. It needs almost no database work. But when that worker crashes the channel stops until another takes over, and if it loses its lock without noticing, two workers send at once. With times in the database the others carry on, and all of them see the same pause after a 429.
+
+**What happens when something goes wrong**
+
+| Problem | What we do |
+| --- | --- |
+| Temporary error, such as a 5xx or a timeout | Up to 6 attempts, with longer and longer waits |
+| Permanent error, such as an invalid number | No retry |
+| 429 | The whole channel waits as long as `Retry-After` says. This doesn't count as an attempt |
+| The provider can't be reached at all | The channel stops and tries one message now and then. This doesn't count either, or a 10-minute outage would fail the whole campaign |
+| Still not sent 24 hours after approval | Cancelled, because an old offer may no longer be true |
+| Consent withdrawn after approval | Skipped. The other channel isn't used instead, because the marketer didn't approve that |
+| A long name makes a text too long | Skipped with the reason. We don't cut a text that was approved |
+| A worker crashes | Another worker takes its messages when their time is up, about a minute |
+| A slow worker was replaced | Its result isn't saved, because it no longer has the message |
+| The provider restarts | It keeps the idempotency keys in its own table, so it still recognizes a repeat |
+
+**What we give up:** the final text is stored for every person, which takes more space. In return, every attempt sends the same text and we can see what each person got.
