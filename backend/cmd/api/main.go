@@ -30,12 +30,16 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load()
+	databaseURL, err := config.DatabaseURL()
+	if err != nil {
+		return err
+	}
+	llmSettings, err := config.LoadLLM()
 	if err != nil {
 		return err
 	}
 
-	db, err := postgresql.Open(cfg.DatabaseURL)
+	db, err := postgresql.Open(databaseURL)
 	if err != nil {
 		return err
 	}
@@ -51,14 +55,14 @@ func run() error {
 	defer stop()
 
 	start := echo.StartConfig{
-		Address:         cfg.HTTPAddr,
+		Address:         config.HTTPAddr(),
 		HideBanner:      true,
 		GracefulTimeout: 5 * time.Second,
 	}
 	people := queries.NewAudienceStore(db)
-	llm := chooseLLM(cfg)
+	llm := chooseLLM(llmSettings)
 	slog.Info("llm chosen", "llm", llm.Name())
-	assistant := composer.New(llm, people, composer.Limits{Counts: cfg.MaxCounts, Questions: cfg.MaxQuestions})
+	assistant := composer.New(llm, people, composer.Limits{Counts: llmSettings.MaxCounts, Questions: llmSettings.MaxQuestions})
 	if err := start.Start(ctx, server.New(sqlDB, people, assistant)); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -67,9 +71,9 @@ func run() error {
 
 // chooseLLM uses the mock without an API key, so the app always works. Turning the
 // AI off does the same with a key, so that testing costs nothing.
-func chooseLLM(cfg config.Config) composer.LLM {
-	if !cfg.AIEnabled || cfg.AnthropicAPIKey == "" {
+func chooseLLM(settings config.LLM) composer.LLM {
+	if !settings.Enabled || settings.APIKey == "" {
 		return mock.LLM{}
 	}
-	return claude.New(cfg.AnthropicAPIKey, cfg.LLMModel, cfg.LLMEffort)
+	return claude.New(settings.APIKey, settings.Model, settings.Effort)
 }

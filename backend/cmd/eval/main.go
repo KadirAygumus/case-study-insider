@@ -36,7 +36,7 @@ func main() {
 // run writes its progress to stderr and only the report to stdout, so the report
 // can be saved in a file.
 func run() error {
-	cfg, err := config.Load()
+	settings, err := config.LoadLLM()
 	if err != nil {
 		return err
 	}
@@ -44,19 +44,19 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if !cfg.AIEnabled {
+	if !settings.Enabled {
 		return errors.New("AI_ENABLED is false, so nothing was sent to Claude")
 	}
-	if cfg.AnthropicAPIKey == "" {
+	if settings.APIKey == "" {
 		return errors.New("ANTHROPIC_API_KEY is not set, and the mock can't show how good Claude is")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	fmt.Fprintf(os.Stderr, "Asking %s %d example(s). This costs money.\n", cfg.LLMModel, len(cases))
-	llm := claude.New(cfg.AnthropicAPIKey, cfg.LLMModel, cfg.LLMEffort)
-	limits := composer.Limits{Counts: cfg.MaxCounts, Questions: cfg.MaxQuestions}
+	fmt.Fprintf(os.Stderr, "Asking %s %d example(s). This costs money.\n", settings.Model, len(cases))
+	llm := claude.New(settings.APIKey, settings.Model, settings.Effort)
+	limits := composer.Limits{Counts: settings.MaxCounts, Questions: settings.MaxQuestions}
 	missing := 0
 	answers := evals.Run(ctx, llm, limits, cases, func(answer evals.Answer) {
 		switch {
@@ -71,7 +71,7 @@ func run() error {
 	})
 
 	about := fmt.Sprintf("Model `%s` with effort `%s`, on %s. %s",
-		cfg.LLMModel, cfg.LLMEffort, time.Now().Format(time.DateOnly), cost(cfg.LLMModel, llm.Usage()))
+		settings.Model, settings.Effort, time.Now().Format(time.DateOnly), cost(settings.Model, llm.Usage()))
 	fmt.Fprintln(os.Stderr, about)
 	fmt.Print(evals.Report(answers, about))
 	if missing > 0 || len(answers) < len(cases) {

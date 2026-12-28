@@ -23,6 +23,8 @@ The backend is a modular monolith with four modules under `backend/internal/`: `
 
 `evals/` has the example requests in `cases.json` and the code that checks the answers. `cmd/eval` runs them.
 
+`config/` reads the settings, in a separate part for the database, the HTTP address and the LLM. A program loads only the parts it uses.
+
 `health/` is the health check that every program with an HTTP API uses.
 
 `fakeusers/` makes up the people that `setup` adds.

@@ -25,12 +25,12 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load()
+	databaseURL, err := config.DatabaseURL()
 	if err != nil {
 		return err
 	}
 
-	db, err := postgresql.Open(cfg.DatabaseURL)
+	db, err := postgresql.Open(databaseURL)
 	if err != nil {
 		return err
 	}
