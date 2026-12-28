@@ -157,7 +157,7 @@ func TestModelGetsTheRequestAsData(t *testing.T) {
 			t.Errorf("schema of %s: %v", tool.Name, err)
 		}
 	}
-	if want := map[string]bool{"count_people": true, "ask_marketer": true, "propose_campaign": true}; !reflect.DeepEqual(names, want) {
+	if want := map[string]bool{"count_people": true, "ask_marketer": true, "propose_campaign": true, "rewrite_messages": true}; !reflect.DeepEqual(names, want) {
 		t.Errorf("tools = %v, want %v", names, want)
 	}
 }
@@ -275,12 +275,15 @@ func TestBadRequestsNeverReachTheModel(t *testing.T) {
 	long := strings.Repeat("ş", 2001)
 	answer := Answer{Question: "Kanal?", Answer: "SMS"}
 	for name, request := range map[string]Request{
-		"empty":            {Text: " "},
-		"too long":         {Text: long},
-		"empty answer":     {Text: "Bursa", Answers: []Answer{{Question: "Kanal?"}}},
-		"long answer":      {Text: "Bursa", Answers: []Answer{{Question: "Kanal?", Answer: long}}},
-		"long question":    {Text: "Bursa", Answers: []Answer{{Question: long, Answer: "SMS"}}},
-		"too many answers": {Text: "Bursa", Answers: []Answer{answer, answer, answer}},
+		"empty":                          {Text: " "},
+		"too long":                       {Text: long},
+		"empty answer":                   {Text: "Bursa", Answers: []Answer{{Question: "Kanal?"}}},
+		"long answer":                    {Text: "Bursa", Answers: []Answer{{Question: "Kanal?", Answer: long}}},
+		"long question":                  {Text: "Bursa", Answers: []Answer{{Question: long, Answer: "SMS"}}},
+		"too many answers":               {Text: "Bursa", Answers: []Answer{answer, answer, answer}},
+		"campaign without a rule":        {Text: "Daha kısa yap", Campaign: &Campaign{Draft: message.Draft{Channels: message.SMSOnly}}},
+		"campaign for everyone":          {Text: "Daha kısa yap", Campaign: &Campaign{Rule: json.RawMessage(everyone), Draft: message.Draft{Channels: message.SMSOnly}}},
+		"campaign with unknown channels": {Text: "Daha kısa yap", Campaign: &Campaign{Rule: json.RawMessage(bursa30), Draft: message.Draft{Channels: "fax"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			llm := &script{err: errors.New("the model was called")}
@@ -306,5 +309,104 @@ func TestFailuresStopTheWork(t *testing.T) {
 		if !errors.Is(err, cause) || errors.Is(err, ErrLLM) || len(llm.replies) != 1 {
 			t.Errorf("failing count in %s: error = %v after %d turns", call[0].Name, err, len(llm.replies))
 		}
+	}
+}
+
+func rewriteInput(sms, subject string) string {
+	return fmt.Sprintf(`{"sms": %q, "email_subject": %q, "email_body": "", "notes": ["Kısalttım."]}`, sms, subject)
+}
+
+// onScreen has an SMS that is too long, which is a good reason to ask for a change.
+func onScreen() *Campaign {
+	return &Campaign{Rule: json.RawMessage(bursa30), Draft: message.Draft{Channels: message.SMSOnly, SMS: strings.Repeat("a", 161)}}
+}
+
+func TestRewriteChangesOnlyTheTexts(t *testing.T) {
+	llm := &script{turns: [][]ToolCall{turn("rewrite_messages", rewriteInput("Kısa", ""))}}
+	people := &counter{}
+
+	result, err := compose(t, llm, people, Request{Text: "Daha kısa yap", Campaign: onScreen()})
+	if err != nil {
+		t.Fatalf("Compose() error = %v", err)
+	}
+	rule, _ := segment.ParseRule([]byte(bursa30))
+	msg, _ := message.New(message.Draft{Channels: message.SMSOnly, SMS: "Kısa"})
+	want := Result{Proposal: &tools.Proposal{Rule: rule, Message: msg, Reach: reach, Notes: []string{"Kısalttım."}}}
+	if !reflect.DeepEqual(result, want) {
+		t.Errorf("Compose() = %+v, want %+v", result, want)
+	}
+	if people.counted != 1 {
+		t.Errorf("counted %d times, want 1", people.counted)
+	}
+}
+
+func TestModelGetsTheCampaignOnTheScreen(t *testing.T) {
+	for name, campaign := range map[string]*Campaign{"campaign": onScreen(), "no campaign": nil} {
+		t.Run(name, func(t *testing.T) {
+			llm := &script{turns: [][]ToolCall{turn("ask_marketer", `{"question": "?"}`)}}
+			if _, err := compose(t, llm, &counter{}, Request{Text: "Daha kısa yap", Campaign: campaign}); err != nil {
+				t.Fatalf("Compose() error = %v", err)
+			}
+
+			var got struct {
+				Campaign *Campaign `json:"campaign"`
+			}
+			if err := json.Unmarshal([]byte(llm.request), &got); err != nil {
+				t.Fatal(err)
+			}
+			if campaign == nil {
+				if got.Campaign != nil {
+					t.Errorf("the model got %+v, want no campaign", got.Campaign)
+				}
+				return
+			}
+			if got.Campaign == nil || got.Campaign.Draft != campaign.Draft {
+				t.Fatalf("the model got %+v, want %+v", got.Campaign, campaign)
+			}
+			gotRule, err := segment.ParseRule(got.Campaign.Rule)
+			wantRule, _ := segment.ParseRule(campaign.Rule)
+			if err != nil || !reflect.DeepEqual(gotRule, wantRule) {
+				t.Errorf("the model got the rule %s, %v", got.Campaign.Rule, err)
+			}
+		})
+	}
+}
+
+func TestRewriteMistakesGoBackToTheModel(t *testing.T) {
+	propose := turn("propose_campaign", proposeInput(bursa30, "Merhaba"))
+	tests := []struct {
+		name     string
+		campaign *Campaign
+		input    string
+		want     string
+	}{
+		{"nothing to change", nil, rewriteInput("Kısa", ""), "no campaign"},
+		{"still too long", onScreen(), rewriteInput(strings.Repeat("a", 161), ""), "sms has 161 characters"},
+		{"text for an unused channel", onScreen(), rewriteInput("Kısa", "Konu"), "email_subject must be empty"},
+		{"changes the audience", onScreen(), `{"sms": "Kısa", "rule": ` + bursa30 + `}`, "rule"},
+		{"changes the channels", onScreen(), `{"sms": "Kısa", "channels": "both"}`, "channels"},
+		{"empty note", onScreen(), strings.Replace(rewriteInput("Kısa", ""), "Kısalttım.", " ", 1), "note 1: text is empty"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			llm := &script{turns: [][]ToolCall{turn("rewrite_messages", tt.input), propose}}
+
+			result, err := compose(t, llm, &counter{}, Request{Text: "Daha kısa yap", Campaign: tt.campaign})
+			if err != nil || result.Proposal == nil {
+				t.Fatalf("Compose() = %+v, %v, want the second try to work", result, err)
+			}
+			if got := llm.replies[1].Results[0]; !got.IsError || !strings.Contains(got.Content, tt.want) {
+				t.Errorf("result = %+v, want an error with %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSecondBadRewriteIsTheLast(t *testing.T) {
+	llm := &script{turns: [][]ToolCall{turn("rewrite_messages", rewriteInput("", ""))}}
+
+	_, err := compose(t, llm, &counter{}, Request{Text: "Daha kısa yap", Campaign: onScreen()})
+	if !errors.Is(err, ErrNoAnswer) || len(llm.replies) != 2 {
+		t.Errorf("Compose() error = %v after %d tries, want ErrNoAnswer after 2", err, len(llm.replies))
 	}
 }

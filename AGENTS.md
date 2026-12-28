@@ -6,7 +6,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Current state
 
-`backend/` has a Go API with `GET /health` and `POST /segments/preview`, which counts the people a segment rule matches, and `POST /campaigns/compose`, which turns the marketer's request into a question or a proposal. It uses Claude when `ANTHROPIC_API_KEY` is set and `AI_ENABLED` isn't `false`, and otherwise a mock LLM that knows two requests. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. It uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which will hold both the data and the queue, and Anthropic's Go library for Claude. Ask before adding other libraries.
+`backend/` has a Go API with `GET /health` and `POST /segments/preview`, which counts the people a segment rule matches, and `POST /campaigns/compose`, which turns the marketer's request into a question or a proposal, or changes the campaign that comes with it. It uses Claude when `ANTHROPIC_API_KEY` is set and `AI_ENABLED` isn't `false`, and otherwise a mock LLM that knows two requests and one change. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. It uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which will hold both the data and the queue, and Anthropic's Go library for Claude. Ask before adding other libraries.
 
 ## Commands
 

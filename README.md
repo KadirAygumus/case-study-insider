@@ -46,6 +46,14 @@ curl http://localhost:8080/campaigns/compose -d '{"request": "Son 30 günde sepe
 
 `"llm": "mock"` in the answer means that no real model was used. The mock only knows two requests, and lists them when you send another one.
 
+To change a campaign, send it back with what should be different. Only the texts change here, and the audience stays the same:
+
+```bash
+curl http://localhost:8080/campaigns/compose -d '{"request": "Daha kısa yap", "campaign": {"rule": {"conditions": [{"field": "city", "op": "in", "values": ["İstanbul"]}, {"field": "cart_add", "op": "within_days", "days": 30}, {"field": "purchase", "op": "not_within_days", "days": 30}]}, "channels": "sms_only", "sms": "Merhaba {{first_name}}, sepetindekiler seni özledi! %30 indirimle şimdi tamamlayabilirsin."}}'
+```
+
+"Daha kısa yap" is the only change the mock knows. Claude understands others too, such as "Ankara'yı da ekle".
+
 ## Use the real Claude
 
 This is optional and needs an API key from the [Claude Console](https://platform.claude.com), with some credit.

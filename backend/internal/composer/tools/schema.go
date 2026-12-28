@@ -35,6 +35,18 @@ var ruleSchema = object(map[string]any{
 	},
 })
 
+// The texts and the notes, which two tools take.
+var (
+	smsSchema          = text("At most 160 characters. Empty with email_only.")
+	emailSubjectSchema = text("One line of at most 80 characters. Empty with sms_only.")
+	emailBodySchema    = text("Plain text. Empty with sms_only.")
+	notesSchema        = map[string]any{
+		"type":        "array",
+		"items":       map[string]any{"type": "string"},
+		"description": "What the marketer should know: your assumptions, and any part of the request you couldn't follow. In the marketer's language, each at most 500 characters.",
+	}
+)
+
 // object requires every property and allows no others.
 func object(properties map[string]any) map[string]any {
 	required := make([]string, 0, len(properties))

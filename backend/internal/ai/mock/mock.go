@@ -1,5 +1,6 @@
 // Package mock is an LLM that plays prepared scripts, so the app and its tests
-// work without an API key. It doesn't understand language: it knows two requests.
+// work without an API key. It doesn't understand language: it knows two
+// requests, and one change to their campaigns.
 package mock
 
 import (
@@ -7,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
@@ -21,6 +23,9 @@ const (
 
 	// EmptyExample matches nobody among the fake users.
 	EmptyExample = "Son 7 günde sepetine ürün ekleyip alışveriş yapmayan Kilis'teki kullanıcılara SMS ile %20 indirim gönder."
+
+	// ShorterExample changes the texts of a campaign that comes with it.
+	ShorterExample = "Daha kısa yap"
 )
 
 type LLM struct{}
@@ -62,8 +67,9 @@ func (c *conversation) Next(ctx context.Context, reply composer.Reply) ([]compos
 	}
 
 	var request struct {
-		Request string            `json:"request"`
-		Answers []composer.Answer `json:"answers"`
+		Request  string             `json:"request"`
+		Answers  []composer.Answer  `json:"answers"`
+		Campaign *composer.Campaign `json:"campaign"`
 	}
 	if err := json.Unmarshal([]byte(c.request), &request); err != nil {
 		return nil, fmt.Errorf("read request: %w", err)
@@ -81,9 +87,14 @@ func (c *conversation) Next(ctx context.Context, reply composer.Reply) ([]compos
 			return c.caseExample(answer)
 		case EmptyExample:
 			return c.emptyExample(answer)
+		case ShorterExample:
+			if request.Campaign != nil {
+				return shorten(request.Campaign.Draft)
+			}
 		}
 	}
-	return ask("Bu bir mock LLM ve yalnızca şu iki isteği biliyor:\n\n1. " + CaseExample + "\n2. " + EmptyExample + "\n\nHangisini deneyelim?")
+	return ask("Bu bir mock LLM ve yalnızca şu iki isteği biliyor:\n\n1. " + CaseExample + "\n2. " + EmptyExample +
+		"\n\nHangisini deneyelim? Hazırladığı kampanya için de \"" + ShorterExample + "\" diyebilirsin.")
 }
 
 func (c *conversation) caseExample(answer string) ([]composer.ToolCall, error) {
@@ -139,6 +150,25 @@ func (c *conversation) emptyExample(answer string) ([]composer.ToolCall, error) 
 		return ask(fmt.Sprintf("Son 7 günde bu kurala uyan kimse yok. Süreyi 30 gün yaparsak %d kişi, 60 gün yaparsak %d kişi oluyor. Hangisini istersin?",
 			c.reaches[1].Matched, c.reaches[2].Matched))
 	}
+}
+
+var discount = regexp.MustCompile(`%\d+`)
+
+// shorten keeps the discount, if the campaign has one.
+func shorten(old message.Draft) ([]composer.ToolCall, error) {
+	text := "sepetin seni bekliyor!"
+	if offer := discount.FindString(old.SMS + old.EmailBody); offer != "" {
+		text = "sepetinde " + offer + " indirim var!"
+	}
+	input := map[string]any{"sms": "", "email_subject": "", "email_body": "", "notes": []string{"Metinleri kısalttım."}}
+	if old.Channels != message.EmailOnly {
+		input["sms"] = "{{first_name}}, " + text
+	}
+	if old.Channels != message.SMSOnly {
+		input["email_subject"] = "{{first_name}}, " + text
+		input["email_body"] = "Merhaba {{first_name}}, " + text
+	}
+	return call("rewrite_messages", input)
 }
 
 // chooseChannels only looks for a few words.

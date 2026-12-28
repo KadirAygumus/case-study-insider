@@ -1,4 +1,5 @@
-// Package composer turns the marketer's request into a campaign proposal. The
+// Package composer turns the marketer's request into a campaign proposal, or
+// changes the campaign they have. The
 // model chooses its next step by calling a tool, and every call is checked here.
 package composer
 
@@ -14,6 +15,8 @@ import (
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
 const (
@@ -36,6 +39,17 @@ type (
 type Request struct {
 	Text    string
 	Answers []Answer
+
+	// Campaign is the one on the marketer's screen, or nil. They may want to
+	// change it.
+	Campaign *Campaign
+}
+
+// Campaign can have texts that are too long, because fixing that is a good reason
+// to ask for a change.
+type Campaign struct {
+	Rule json.RawMessage `json:"rule"`
+	message.Draft
 }
 
 type Answer struct {
@@ -73,13 +87,17 @@ func (c *Composer) Compose(ctx context.Context, request Request) (Result, error)
 	if err := c.check(request); err != nil {
 		return Result{}, err
 	}
+	campaign, err := checkCampaign(request.Campaign)
+	if err != nil {
+		return Result{}, err
+	}
 	text, err := c.requestAsJSON(request)
 	if err != nil {
 		return Result{}, err
 	}
 
 	conversation := c.llm.Start(instructions, tools.All, text)
-	session := tools.NewSession(c.people, c.limits, len(request.Answers))
+	session := tools.NewSession(c.people, c.limits, len(request.Answers), campaign)
 	var reply Reply
 	for range c.limits.Counts + spareTurns {
 		calls, err := conversation.Next(ctx, reply)
@@ -123,6 +141,24 @@ func (c *Composer) check(request Request) error {
 	return nil
 }
 
+// checkCampaign returns the parts that a rewrite keeps.
+func checkCampaign(campaign *Campaign) (*tools.Campaign, error) {
+	if campaign == nil {
+		return nil, nil
+	}
+	if len(campaign.Rule) == 0 {
+		return nil, RequestError{"campaign: rule is missing"}
+	}
+	rule, err := segment.ParseRule(campaign.Rule)
+	if err != nil {
+		return nil, RequestError{"campaign: " + err.Error()}
+	}
+	if err := message.CheckChannels(campaign.Channels); err != nil {
+		return nil, RequestError{"campaign: " + err.Error()}
+	}
+	return &tools.Campaign{Rule: rule, Channels: campaign.Channels}, nil
+}
+
 func checkLength(name, text string) error {
 	if strings.TrimSpace(text) == "" {
 		return RequestError{name + " is empty"}
@@ -137,9 +173,10 @@ func checkLength(name, text string) error {
 // JSON string it can't look like anything but data.
 func (c *Composer) requestAsJSON(request Request) (string, error) {
 	text, err := json.Marshal(struct {
-		Today   string   `json:"today"`
-		Request string   `json:"request"`
-		Answers []Answer `json:"answers"`
-	}{audience.PeriodStart(c.now(), 0).Format(time.DateOnly), request.Text, request.Answers})
+		Today    string    `json:"today"`
+		Request  string    `json:"request"`
+		Answers  []Answer  `json:"answers"`
+		Campaign *Campaign `json:"campaign"`
+	}{audience.PeriodStart(c.now(), 0).Format(time.DateOnly), request.Text, request.Answers, request.Campaign})
 	return string(text), err
 }

@@ -24,20 +24,21 @@ var proposeCampaignTool = Tool{
 			"description": "both: every channel a person agreed to. sms_only, email_only: only that channel. " +
 				"sms_first: SMS, or email for people who didn't agree to SMS. email_first: the other way around.",
 		},
-		"sms":           text("At most 160 characters. Empty with email_only."),
-		"email_subject": text("One line of at most 80 characters. Empty with sms_only."),
-		"email_body":    text("Plain text. Empty with sms_only."),
-		"notes": map[string]any{
-			"type":        "array",
-			"items":       map[string]any{"type": "string"},
-			"description": "What the marketer should know: your assumptions, and any part of the request you couldn't follos. In the marketer's language, each at most 500 characters.",
-		},
+		"sms":           smsSchema,
+		"email_subject": emailSubjectSchema,
+		"email_body":    emailBodySchema,
+		"notes":         notesSchema,
 	}),
 }
 
 func (s *Session) proposeCampaign(ctx context.Context, input json.RawMessage) error {
-	s.proposals++
 	proposal, err := parseProposal(input)
+	return s.finish(ctx, proposal, err)
+}
+
+// finish hands the proposal to the marketer, unless its check failed.
+func (s *Session) finish(ctx context.Context, proposal Proposal, err error) error {
+	s.proposals++
 	if err != nil {
 		if s.proposals >= maxProposals {
 			return fmt.Errorf("%w: %w", ErrNoAnswer, err)
@@ -67,11 +68,15 @@ func parseProposal(input json.RawMessage) (Proposal, error) {
 		ruleErr = fmt.Errorf("rule: %w", ruleErr)
 	}
 	text, textErr := message.New(proposed.Draft)
-	err := errors.Join(ruleErr, textErr)
-	for i, note := range proposed.Notes {
+	return Proposal{Rule: rule, Message: text, Notes: proposed.Notes}, errors.Join(ruleErr, textErr, checkNotes(proposed.Notes))
+}
+
+func checkNotes(notes []string) error {
+	var err error
+	for i, note := range notes {
 		if noteErr := message.CheckNote(note); noteErr != nil {
 			err = errors.Join(err, fmt.Errorf("note %d: %w", i+1, noteErr))
 		}
 	}
-	return Proposal{Rule: rule, Message: text, Notes: proposed.Notes}, err
+	return err
 }

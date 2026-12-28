@@ -1,0 +1,50 @@
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+)
+
+// It has no field for the rule or the channels, so a change to the texts can never
+// change who gets them.
+var rewriteMessagesTool = Tool{
+	Name: "rewrite_messages",
+	Description: "Changes the texts of the campaign the marketer already has, and ends your work. " +
+		"The audience and the channels stay the same. Give every text the campaign uses, also one you didn't change.",
+	Schema: object(map[string]any{
+		"sms":           smsSchema,
+		"email_subject": emailSubjectSchema,
+		"email_body":    emailBodySchema,
+		"notes":         notesSchema,
+	}),
+}
+
+func (s *Session) rewriteMessages(ctx context.Context, input json.RawMessage) error {
+	if s.campaign == nil {
+		return Mistake{errors.New("there is no campaign to change yet, so use propose_campaign")}
+	}
+	proposal, err := parseRewrite(input, *s.campaign)
+	return s.finish(ctx, proposal, err)
+}
+
+func parseRewrite(input json.RawMessage, campaign Campaign) (Proposal, error) {
+	var rewritten struct {
+		SMS          string   `json:"sms"`
+		EmailSubject string   `json:"email_subject"`
+		EmailBody    string   `json:"email_body"`
+		Notes        []string `json:"notes"`
+	}
+	if err := decode(input, &rewritten); err != nil {
+		return Proposal{}, err
+	}
+	text, err := message.New(message.Draft{
+		Channels:     campaign.Channels,
+		SMS:          rewritten.SMS,
+		EmailSubject: rewritten.EmailSubject,
+		EmailBody:    rewritten.EmailBody,
+	})
+	return Proposal{Rule: campaign.Rule, Message: text, Notes: rewritten.Notes}, errors.Join(err, checkNotes(rewritten.Notes))
+}

@@ -53,17 +53,11 @@ func (m Message) Draft() Draft { return m.draft }
 
 // New is the guardrail. Its error lists every problem, one per line.
 func New(d Draft) (Message, error) {
-	usesSMS, usesEmail := true, true
-	switch d.Channels {
-	case SMSOnly:
-		usesEmail = false
-	case EmailOnly:
-		usesSMS = false
-	case Both, SMSFirst, EmailFirst:
-	default:
-		return Message{}, fmt.Errorf("unknown channels %q", d.Channels)
+	if err := CheckChannels(d.Channels); err != nil {
+		return Message{}, err
 	}
 
+	usesSMS, usesEmail := d.Channels != EmailOnly, d.Channels != SMSOnly
 	err := errors.Join(
 		checkText("sms", d.SMS, usesSMS, maxSMS),
 		checkText("email_subject", d.EmailSubject, usesEmail, maxEmailSubject),
@@ -77,6 +71,15 @@ func New(d Draft) (Message, error) {
 		return Message{}, err
 	}
 	return Message{draft: d}, nil
+}
+
+func CheckChannels(c Channels) error {
+	switch c {
+	case Both, SMSOnly, EmailOnly, SMSFirst, EmailFirst:
+		return nil
+	default:
+		return fmt.Errorf("unknown channels %q", c)
+	}
 }
 
 // checkText allows any length when limit is 0.

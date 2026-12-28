@@ -10,4 +10,4 @@ type Tool struct {
 }
 
 // All is what the model gets. A new tool also needs a line in Run.
-var All = []Tool{countPeopleTool, askMarketerTool, proposeCampaignTool}
+var All = []Tool{countPeopleTool, askMarketerTool, proposeCampaignTool, rewriteMessagesTool}

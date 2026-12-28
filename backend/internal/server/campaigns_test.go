@@ -81,6 +81,8 @@ func TestComposeRefusesBadRequests(t *testing.T) {
 	}{
 		{"empty request", `{"request":""}`, http.StatusBadRequest, `{"error":"request is empty"}`},
 		{"unknown field", `{"request":"Bursa","send":true}`, http.StatusBadRequest, `{"error":"read request as JSON: json: unknown field \"send\""}`},
+		{"unknown field in the campaign", `{"request":"Kısalt","campaign":{"rule":` + bursaRule + `,"channels":"sms_only","approved":true}}`, http.StatusBadRequest, `{"error":"read request as JSON: json: unknown field \"approved\""}`},
+		{"campaign without a rule", `{"request":"Kısalt","campaign":{"channels":"sms_only"}}`, http.StatusBadRequest, `{"error":"campaign: rule is missing"}`},
 		{"too large", `{"request":"Bursa"}` + strings.Repeat(" ", 64*1024), http.StatusRequestEntityTooLarge, `{"error":"request is larger than 64 KB"}`},
 	}
 	for _, tt := range tests {
@@ -121,4 +123,14 @@ func TestComposeStopsWhenTheClientLeaves(t *testing.T) {
 	}), fortyPeople, `{"request":"Bursa"}`)
 
 	checkResponse(t, rec, statusClientClosedRequest, "")
+}
+
+func TestComposeChangesTheCampaignOnTheScreen(t *testing.T) {
+	llm := calls("rewrite_messages", `{"sms":"Kısa","email_subject":"","email_body":"","notes":[]}`)
+	rec := postCompose(t.Context(), llm, fortyPeople,
+		`{"request":"Kısalt","campaign":{"rule":`+bursaRule+`,"channels":"sms_only","sms":"Uzun bir metin","email_subject":"","email_body":""}}`)
+
+	checkResponse(t, rec, http.StatusOK, `{"llm":"test","question":"","proposal":{"rule":`+bursaRule+
+		`,"channels":"sms_only","sms":"Kısa","email_subject":"","email_body":"","notes":[],`+
+		`"reach":{"matched":40,"sms":30,"email":20,"both":10}},"counts":[]}`)
 }

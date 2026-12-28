@@ -227,11 +227,12 @@ Each test file is in the same folder as the code it tests. Helper functions that
 
 ## 14. Claude works with tools
 
-Claude chooses its next step itself, by calling one of three tools:
+Claude chooses its next step itself, by calling one of four tools:
 
 - `count_people` checks a segment rule and returns the four numbers.
 - `ask_marketer` asks the marketer a question.
 - `propose_campaign` hands over the rule, the channels, the messages and notes.
+- `rewrite_messages` changes only the texts of a campaign the marketer already has (decision 19).
 
 **Alternative:** one call that returns a proposal, after which our code counts. It is faster, cheaper and simpler.
 
@@ -285,10 +286,20 @@ Some people agreed to both SMS and email. A proposal says how to reach them: bot
 
 **The model is a setting.** `LLM_MODEL` in `.env` changes it with one line. The default is Claude Opus 5.6, because a wrong rule reaches the wrong people. The alternative, Claude Sonnet 5.6, costs half as much. The eval set will show whether it is good enough.
 
-**One model for now.** Understanding the request and writing the messages happen in one conversation, so they share a model. The alternative was a separate conversation for each, with its own model. That adds a call, and the first would have to pass everything it learned to the second. Editing a draft with Claude will be its own task, with its own prompt and its own model setting.
+**One model for now.** Understanding the request and writing the messages happen in one conversation, so they share a model. The alternative was a separate conversation for each, with its own model. That adds a call, and the first would have to pass everything it learned to the second. Changing a campaign happens in the same conversation too (decision 19).
 
 **Anthropic's official Go library.** The alternative was writing the HTTP calls ourselves. The library already handles timeouts, retries and errors, and keeps Claude's earlier turns unchanged, which the API requires. What we give up: one more library to update, and it brings 18 others with it.
 
 **Without a key the app uses the mock.** With a key it never falls back to the mock. If Claude can't be reached, the marketer sees an error and not an answer that only looks real.
 
 **`AI_ENABLED=false` turns Claude off.** Testing then costs nothing and the key stays in `.env`. The alternative was emptying the key each time. Anything other than `true` or `false` stops the app, so a typo can't spend money.
+
+## 19. Changing a campaign in the same chat
+
+The marketer writes "make it shorter" or "add Ankara too" in the same place as the first request. The web page sends the campaign on the screen along, and Claude chooses the tool: `rewrite_messages` for the texts, or a new count and `propose_campaign` for the audience and the channels.
+
+**Alternative:** a separate endpoint for editing, with its own prompt and model. Then the web page would have to decide whether a message is a change or a new request, and Claude is better at that.
+
+**What keeps it safe:** `rewrite_messages` has no field for the audience or the channels, so our code keeps the old ones. Claude can still change the audience with `propose_campaign`, so the marketer sees the new rule and number before approving.
+
+**What we give up:** a cheaper model only for editing, because one conversation uses one model. Claude also sees only the campaign as it is now, not the earlier messages.

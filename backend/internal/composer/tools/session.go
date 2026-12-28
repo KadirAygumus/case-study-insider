@@ -41,6 +41,12 @@ type Count struct {
 	Reach audience.Reach
 }
 
+// Campaign is what the marketer already has on the screen, without its texts.
+type Campaign struct {
+	Rule     segment.Rule
+	Channels message.Channels
+}
+
 // Mistake is an error the model can correct, so it should get the reason back.
 type Mistake struct{ error }
 
@@ -54,12 +60,14 @@ type Session struct {
 	people    audience.Store
 	limits    Limits
 	answers   int
+	campaign  *Campaign
 	proposals int
 }
 
-// NewSession needs to know how many questions the marketer already answered.
-func NewSession(people audience.Store, limits Limits, answers int) *Session {
-	return &Session{people: people, limits: limits, answers: answers}
+// NewSession needs to know how many questions the marketer already answered, and
+// which campaign they have, or nil.
+func NewSession(people audience.Store, limits Limits, answers int, campaign *Campaign) *Session {
+	return &Session{people: people, limits: limits, answers: answers, campaign: campaign}
 }
 
 // Done reports whether there is something to show the marketer.
@@ -74,6 +82,8 @@ func (s *Session) Run(ctx context.Context, name string, input json.RawMessage) (
 		return "", s.askMarketer(input)
 	case proposeCampaignTool.Name:
 		return "", s.proposeCampaign(ctx, input)
+	case rewriteMessagesTool.Name:
+		return "", s.rewriteMessages(ctx, input)
 	default:
 		return "", Mistake{fmt.Errorf("unknown tool %q", name)}
 	}

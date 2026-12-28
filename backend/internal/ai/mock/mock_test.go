@@ -2,6 +2,8 @@ package mock
 
 import (
 	"context"
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -98,7 +100,7 @@ func TestEmptyExampleKeepsTheRuleWhenItMatches(t *testing.T) {
 
 func TestUnknownRequestSaysThatThisIsAMock(t *testing.T) {
 	result := compose(t, people{}, "Ankara'daki herkese yaz")
-	for _, want := range []string{"mock", CaseExample, EmptyExample} {
+	for _, want := range []string{"mock", CaseExample, EmptyExample, ShorterExample} {
 		if !strings.Contains(result.Question, want) {
 			t.Errorf("question = %q, want it to include %q", result.Question, want)
 		}
@@ -111,5 +113,46 @@ func TestUnknownRequestSaysThatThisIsAMock(t *testing.T) {
 	}
 	if result = compose(t, people{}, "Ankara'daki herkese yaz", CaseExample, "sms"); result.Proposal == nil {
 		t.Errorf("result = %+v, want a proposal", result)
+	}
+}
+
+func TestShorterExampleKeepsTheOfferAndTheAudience(t *testing.T) {
+	for _, tt := range []struct{ request, answer, offer string }{
+		{CaseExample, "ikisi de", "%30"},
+		{CaseExample, "sadece sms", "%30"},
+		{CaseExample, "sadece mail", "%30"},
+		{EmptyExample, "", "%20"},
+	} {
+		var answers []string
+		if tt.answer != "" {
+			answers = append(answers, tt.answer)
+		}
+		before := compose(t, people{}, tt.request, answers...).Proposal
+		rule, err := json.Marshal(map[string]any{"conditions": before.Rule.Conditions()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := before.Message.Draft()
+
+		result, err := composer.New(LLM{}, people{}, composer.Limits{}).Compose(t.Context(),
+			composer.Request{Text: ShorterExample, Campaign: &composer.Campaign{Rule: rule, Draft: old}})
+		if err != nil || result.Proposal == nil {
+			t.Fatalf("Compose() = %+v, %v, want a proposal", result, err)
+		}
+		draft := result.Proposal.Message.Draft()
+		if !reflect.DeepEqual(result.Proposal.Rule, before.Rule) || draft.Channels != old.Channels {
+			t.Errorf("rule or channels changed: %+v", result.Proposal)
+		}
+		for _, text := range [][2]string{{old.SMS, draft.SMS}, {old.EmailBody, draft.EmailBody}} {
+			if text[0] != "" && (len(text[1]) >= len(text[0]) || !strings.Contains(text[1], tt.offer)) {
+				t.Errorf("%q became %q, want it shorter and with %s", text[0], text[1], tt.offer)
+			}
+		}
+	}
+}
+
+func TestShorterExampleNeedsACampaign(t *testing.T) {
+	if result := compose(t, people{}, ShorterExample); result.Question == "" {
+		t.Errorf("result = %+v, want a question", result)
 	}
 }

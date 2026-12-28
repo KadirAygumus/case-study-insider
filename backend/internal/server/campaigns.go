@@ -19,6 +19,9 @@ const maxComposeKB = 64
 type composeRequest struct {
 	Request string            `json:"request"`
 	Answers []composer.Answer `json:"answers"`
+
+	// Campaign is the one on the screen, when the marketer wants to change it.
+	Campaign *composer.Campaign `json:"campaign"`
 }
 
 // composeResponse has either a question or a proposal.
@@ -46,8 +49,8 @@ type ruleResponse struct {
 	Conditions []segment.Condition `json:"conditions"`
 }
 
-// composeCampaign turns the marketer's request into a question or a proposal. It
-// saves nothing.
+// composeCampaign turns the marketer's request into a question or a proposal, which
+// can be a changed version of the campaign on their screen. It saves nothing.
 func composeCampaign(campaigns *composer.Composer) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		body, status, err := readBody(c, maxComposeKB)
@@ -63,7 +66,7 @@ func composeCampaign(campaigns *composer.Composer) echo.HandlerFunc {
 
 		// This context is cancelled when the client leaves, which stops the work.
 		ctx := c.Request().Context()
-		result, err := campaigns.Compose(ctx, composer.Request{Text: request.Request, Answers: request.Answers})
+		result, err := campaigns.Compose(ctx, composer.Request{Text: request.Request, Answers: request.Answers, Campaign: request.Campaign})
 		if ctx.Err() != nil {
 			return c.NoContent(statusClientClosedRequest)
 		}
