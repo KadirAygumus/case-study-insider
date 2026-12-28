@@ -188,6 +188,18 @@ func TestAnswersThatStoppedEarlyAreNotUsed(t *testing.T) {
 	}
 }
 
+func TestUsageAddsUpEveryAnswer(t *testing.T) {
+	// The API also charges for an answer that breaks the schema.
+	cached := strings.Replace(answer("schema_enforcement_failed"), `"input_tokens":10`, `"input_tokens":1,"cache_creation_input_tokens":20,"cache_read_input_tokens":300`, 1)
+	llm, _ := fakeClaude(t, cached, answer("tool_use", toolUse))
+	if _, err := start(llm).Next(t.Context(), composer.Reply{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := llm.Usage(), (Usage{Input: 11, CacheWrite: 20, CacheRead: 300, Output: 10}); got != want {
+		t.Errorf("Usage() = %+v, want %+v", got, want)
+	}
+}
+
 func TestAnswerThatBreaksTheSchemaIsAskedForAgain(t *testing.T) {
 	broken := answer("schema_enforcement_failed", toolUse)
 

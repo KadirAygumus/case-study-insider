@@ -303,3 +303,14 @@ The marketer writes "make it shorter" or "add Ankara too" in the same place as t
 **What keeps it safe:** `rewrite_messages` has no field for the audience or the channels, so our code keeps the old ones. Claude can still change the audience with `propose_campaign`, so the marketer sees the new rule and number before approving.
 
 **What we give up:** a cheaper model only for editing, because one conversation uses one model. Claude also sees only the campaign as it is now, not the earlier messages.
+
+## 20. Measuring how often Claude is right
+
+`make eval` sends 12 example requests to the real Claude through our normal composer, and our own code compares the answers with what we expect. The examples cover clear requests, questions Claude has to ask, changes to a campaign, and attacks.
+
+**Alternative:** a second AI that judges the answers. It could also judge the tone, but it costs money, can be wrong itself, and can give another verdict for the same answer. Now a person reads the texts in the report.
+
+- **It never runs by itself**, because it costs money. `make test` only tests the checks, with made-up answers. It refuses to run without a key or with `AI_ENABLED=false`.
+- **The number of people is made up**, so it needs no database and stays the same while the fake events get older.
+
+**What we give up:** 12 examples show clear mistakes, but not small differences between two models or prompts. Claude can also answer differently each time, so one run is only an indication.

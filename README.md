@@ -88,6 +88,20 @@ make test
 
 The tests run in Docker against a temporary PostgreSQL and don't touch the development database.
 
+## Measure how often Claude is right
+
+This sends 12 example requests to the real Claude, so it needs a key and costs money. Our own code compares each answer with the expected rule, channels and offer, and looks for invented numbers and links.
+
+```bash
+make eval > docs/eval-results.md
+```
+
+The progress and the cost appear in the terminal, and the full report goes to the file. To run a single example, add its name from [cases.json](backend/internal/evals/cases.json):
+
+```bash
+make eval CASE=shorter
+```
+
 ## Architecture
 
 | Part | What it does |

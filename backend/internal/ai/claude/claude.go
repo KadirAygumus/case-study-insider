@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
@@ -32,6 +33,28 @@ type LLM struct {
 	client anthropic.Client
 	model  string
 	effort string
+
+	mu   sync.Mutex
+	used Usage
+}
+
+// Usage counts tokens.
+type Usage struct{ Input, CacheWrite, CacheRead, Output int64 }
+
+// Usage is what all conversations used so far.
+func (l *LLM) Usage() Usage {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.used
+}
+
+func (l *LLM) count(usage anthropic.Usage) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.used.Input += usage.InputTokens
+	l.used.CacheWrite += usage.CacheCreationInputTokens
+	l.used.CacheRead += usage.CacheReadInputTokens
+	l.used.Output += usage.OutputTokens
 }
 
 var _ composer.LLM = (*LLM)(nil)
@@ -46,7 +69,7 @@ func (l *LLM) Name() string { return l.model }
 
 func (l *LLM) Start(instructions string, available []tools.Tool, request string) composer.Conversation {
 	return &conversation{
-		client: l.client,
+		llm: l,
 		params: anthropic.MessageNewParams{
 			Model:        l.model,
 			MaxTokens:    maxTokens,
@@ -87,7 +110,7 @@ func toolParams(available []tools.Tool) []anthropic.ToolUnionParam {
 // conversation only adds to its messages. Claude refuses a conversation in which
 // its earlier turns were changed.
 type conversation struct {
-	client anthropic.Client
+	llm    *LLM
 	params anthropic.MessageNewParams
 }
 
@@ -122,10 +145,11 @@ func (c *conversation) Next(ctx context.Context, reply composer.Reply) ([]compos
 // be cut off and still look valid.
 func (c *conversation) send(ctx context.Context) (*anthropic.Message, error) {
 	for range maxSchemaTries {
-		message, err := c.client.Messages.New(ctx, c.params)
+		message, err := c.llm.client.Messages.New(ctx, c.params)
 		if err != nil {
 			return nil, fmt.Errorf("ask Claude: %w", err)
 		}
+		c.llm.count(message.Usage)
 		// Without the text, because the marketer wrote it.
 		slog.Info("claude answered", "model", message.Model, "stop_reason", message.StopReason,
 			"input_tokens", message.Usage.InputTokens, "cache_write_tokens", message.Usage.CacheCreationInputTokens,

@@ -30,7 +30,7 @@ services:
 
   api:
     build: ./backend
-    environment:
+    environment: &api-settings
       DATABASE_URL: postgres://composer:composer@db:5432/composer?sslmode=disable
       # Optional settings from .env. See .env.example for what they do.
       AI_ENABLED: ${AI_ENABLED:-true}
@@ -51,6 +51,14 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Only for make eval. docker compose up doesn't start it. It gets the same
+  # settings as the API, but never connects to the database.
+  eval:
+    build: ./backend
+    profiles: ["eval"]
+    command: ["eval"]
+    environment: *api-settings
 
 volumes:
   db-data:

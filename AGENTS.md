@@ -12,6 +12,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 - `docker compose up --build`: start PostgreSQL, run `setup`, and start the API on http://localhost:8080. No `.env` file is needed. `.env.example` lists the optional settings.
 - `make test`: run all backend tests in Docker against a temporary PostgreSQL. It doesn't touch the development database.
+- `make eval`: ask the real Claude the example requests and report how many answers are right. It costs money, so ask the project owner before every run.
 
 ## Architecture
 
@@ -19,6 +20,8 @@ The backend is a modular monolith with four modules under `backend/internal/`: `
 
 - `db/postgresql`: the PostgreSQL connection, with `migrations/`, `models/` (one file for each table) and `queries/` (one file for each module). `testdb/` creates temporary databases for the tests.
 - `ai/claude` and `ai/mock`: the LLM clients. `cmd/api` picks one.
+
+`evals/` has the example requests in `cases.json` and the code that checks the answers. `cmd/eval` runs them.
 
 `fakeusers/` makes up the people that `setup` adds.
 
