@@ -20,6 +20,7 @@ The backend is a modular monolith with four modules under `backend/internal/`: `
 
 - `db/postgresql`: the PostgreSQL connection, with `migrations/`, `models/` (one file for each table) and `queries/` (one file for each module). `providerstore/` belongs to the mock provider only. `testdb/` creates temporary databases for the tests.
 - `ai/claude` and `ai/mock`: the LLM clients. `cmd/api` picks one.
+- `provider`: the HTTP client for the SMS and email company. Nothing uses it yet.
 
 `evals/` has the example requests in `cases.json` and the code that checks the answers. `cmd/eval` runs them.
 
@@ -29,7 +30,7 @@ The backend is a modular monolith with four modules under `backend/internal/`: `
 
 `fakeusers/` makes up the people that `setup` adds.
 
-`mockprovider/` is the pretend SMS and email company, started by `cmd/mockprovider`. The rest of the app may only talk to it over HTTP. It never imports `mockprovider` or `providerstore`, and never uses the table `provider_messages`. The provider never imports the app's modules, `config`, `server` or `queries`. Tests choose which fault comes next with the function they pass to `New`.
+`mockprovider/` is the pretend SMS and email company, started by `cmd/mockprovider`. The rest of the app may only talk to it over HTTP. It never imports `mockprovider` or `providerstore`, except in tests, and never uses the table `provider_messages`. The provider never imports the app's modules, `config`, `server` or `queries`. Tests choose which fault comes next with the function they pass to `New`.
 
 `guardrails/` holds the checks on what Claude or the marketer writes, and nothing else. Each check has its own subfolder. `segment` checks the segment rule and `content` checks the channels and the texts.
 

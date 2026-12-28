@@ -340,6 +340,13 @@ The marketer writes "make it shorter" or "add Ankara too" in the same place as t
 | A slow worker was replaced | Its result isn't saved, because it no longer has the message |
 | The provider restarts | It keeps the idempotency keys in its own table, so it still recognizes a repeat |
 
+**Reading the provider's answer**
+
+- Only a 202 counts as accepted, and only a 400 or 422 as rejected for good. Any other answer is tried again, so a wrong address in our settings doesn't fail a whole campaign at once.
+- We wait up to 5 seconds for an answer and 2 seconds for a connection. Without a connection the message was certainly not sent. Without an answer we can't know, so the next attempt uses the same key.
+- Go repeats a request with an idempotency key by itself when a connection drops. That is turned off, because it would bypass the rate limit.
+- A `Retry-After` of more than an hour is treated as an hour.
+
 **What we give up:** the final text is stored for every person, which takes more space. In return, every attempt sends the same text and we can see what each person got.
 
 ## 22. The mock provider
