@@ -4,11 +4,11 @@ Case study: AI Native - Software Engineer.
 
 A tool that turns a marketer's plain-language request into an SMS and email campaign. Claude proposes the audience and the messages, a person approves them, and a queue sends them to a mock provider. See [docs/PROJECT.md](docs/PROJECT.md) for the full requirements.
 
-**Status:** in progress. Only the foundation exists so far: a Go API that counts the people a segment rule matches and proposes a campaign with Claude or a mock LLM, PostgreSQL with 5,000 fake users, and the test setup.
+**Status:** in progress. Only the foundation exists so far: a Go API that counts the people a segment rule matches and proposes a campaign with Claude or a mock LLM, PostgreSQL with 5,000 fake users, a message queue that nothing uses yet, a mock SMS and email provider, and the test setup.
 
 ## Run it
 
-You need Docker with Docker Compose. Port 8080 must be free. No `.env` file or API key is needed.
+You need Docker with Docker Compose. Ports 8080 and 8081 must be free. No `.env` file or API key is needed.
 
 ```bash
 docker compose up --build
@@ -53,6 +53,14 @@ curl http://localhost:8080/campaigns/compose -d '{"request": "Daha kısa yap", "
 ```
 
 "Daha kısa yap" is the only change the mock knows. Claude understands others too, such as "Ankara'yı da ekle".
+
+The mock SMS and email provider runs on port 8081. Nothing in the app uses it yet, but you can send it a message:
+
+```bash
+curl http://localhost:8081/messages -H 'Idempotency-Key: test-1' -d '{"channel": "sms", "to": "+999000000001", "body": "Merhaba Ayşe"}'
+```
+
+It returns `{"status":"accepted"}`. No real message is sent. Repeating it with the same key gives the same answer without sending again. About one in ten messages goes wrong on purpose, and `.env.example` has the settings for that.
 
 ## Use the real Claude
 
@@ -110,15 +118,17 @@ Claude Opus 5.6 got 12 of 12 right in both runs so far, for about $0.21 each. Se
 | --- | --- |
 | `api` | Go HTTP API in `backend/`, built with Echo and GORM |
 | `setup` | Runs once before the API: creates the tables and adds the fake users |
-| `db` | PostgreSQL. It will hold both the data and the message queue |
+| `mock-provider` | Pretends to be the SMS and email company, including its errors, delays and rate limit |
+| `db` | PostgreSQL. It holds the data, the message queue and what the mock provider has sent |
 
 The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 ## Known limitations
 
-- The campaign flow isn't built yet: approval, sending, the mock provider and the web UI are all missing.
+- The campaign flow isn't built yet: approval, sending and the web UI are all missing.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
 - The automated tests use a fake Claude API. The real Claude got the 12 example requests right in both runs so far, but it can answer differently each time. The checks can't judge the tone, and they only find invented promises that have a number, a link or a common phrase about time.
 - The API has no login, so anyone who can reach it can count people and prepare campaigns.
-- Port 8080 is fixed in `docker-compose.yml`.
+- The mock provider counts its limit in memory, so only one copy of it can run.
+- Ports 8080 and 8081 are fixed in `docker-compose.yml`.
 - The database password in `docker-compose.yml` is for local use only.

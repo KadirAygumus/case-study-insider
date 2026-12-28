@@ -6,11 +6,11 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Current state
 
-`backend/` has a Go API with `GET /health` and `POST /segments/preview`, which counts the people a segment rule matches, and `POST /campaigns/compose`, which turns the marketer's request into a question or a proposal, or changes the campaign that comes with it. It uses Claude when `ANTHROPIC_API_KEY` is set and `AI_ENABLED` isn't `false`, and otherwise a mock LLM that knows two requests and one change. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. It uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which holds both the data and the queue, and Anthropic's Go library for Claude. Ask before adding other libraries.
+`backend/` has a Go API with `GET /health` and `POST /segments/preview`, which counts the people a segment rule matches, and `POST /campaigns/compose`, which turns the marketer's request into a question or a proposal, or changes the campaign that comes with it. It uses Claude when `ANTHROPIC_API_KEY` is set and `AI_ENABLED` isn't `false`, and otherwise a mock LLM that knows two requests and one change. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. A separate `mockprovider` program pretends to be the SMS and email company, but nothing sends to it yet. The backend uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which holds both the data and the queue, and Anthropic's Go library for Claude. Ask before adding other libraries.
 
 ## Commands
 
-- `docker compose up --build`: start PostgreSQL, run `setup`, and start the API on http://localhost:8080. No `.env` file is needed. `.env.example` lists the optional settings.
+- `docker compose up --build`: start PostgreSQL, run `setup`, and start the API on http://localhost:8080 and the mock provider on http://localhost:8081. No `.env` file is needed. `.env.example` lists the optional settings.
 - `make test`: run all backend tests in Docker against a temporary PostgreSQL. It doesn't touch the development database.
 - `make eval`: ask the real Claude the example requests and report how many answers are right. It costs money, so ask the project owner before every run.
 
@@ -18,12 +18,16 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 The backend is a modular monolith with four modules under `backend/internal/`: `audience`, `composer`, `campaign` and `delivery`. `audience` and `composer` exist, and `delivery` has its first part: writing each person's messages and the queue. Nothing sends them yet. Modules contain only business rules. Each replaceable technology has its own folder next to them, grouped by purpose:
 
-- `db/postgresql`: the PostgreSQL connection, with `migrations/`, `models/` (one file for each table) and `queries/` (one file for each module). `testdb/` creates temporary databases for the tests.
+- `db/postgresql`: the PostgreSQL connection, with `migrations/`, `models/` (one file for each table) and `queries/` (one file for each module). `providerstore/` belongs to the mock provider only. `testdb/` creates temporary databases for the tests.
 - `ai/claude` and `ai/mock`: the LLM clients. `cmd/api` picks one.
 
 `evals/` has the example requests in `cases.json` and the code that checks the answers. `cmd/eval` runs them.
 
+`health/` is the health check that every program with an HTTP API uses.
+
 `fakeusers/` makes up the people that `setup` adds.
+
+`mockprovider/` is the pretend SMS and email company, started by `cmd/mockprovider`. The rest of the app may only talk to it over HTTP. It never imports `mockprovider` or `providerstore`, and never uses the table `provider_messages`. The provider never imports the app's modules, `config`, `server` or `queries`. Tests choose which fault comes next with the function they pass to `New`.
 
 `guardrails/` holds the checks on what Claude or the marketer writes, and nothing else. Each check has its own subfolder. `segment` checks the segment rule and `message` checks the channels and the texts.
 

@@ -274,13 +274,14 @@ Some people agreed to both SMS and email. A proposal says how to reach them: bot
 | `migrations/` | The SQL files that create and change tables, and the code that runs them |
 | `models/` | One struct for each table, in its own file |
 | `queries/` | Reading and writing, one file for each module |
+| `providerstore/` | Everything the mock provider reads and writes, with its own model (decision 22) |
 | `testdb/` | Temporary databases for the tests |
 
 **Alternatives:** keeping all files in `db/postgresql`, which was already hard to read with two tables, or one folder for everything except the connection, which only moves that problem.
 
 **Models only describe a row.** In Laravel a model also runs queries. Here the queries are grouped by module, so it stays visible which module writes to which table. The modules don't use the models either, because then replacing PostgreSQL would change them too.
 
-**What we give up:** four small packages instead of one, so a few more functions are public. `testdb` can't be a `_test.go` file, because in Go those can't be used from another folder.
+**What we give up:** several small packages instead of one, so a few more functions are public. `testdb` can't be a `_test.go` file, because in Go those can't be used from another folder.
 
 ## 18. Connecting to Claude
 
@@ -318,7 +319,7 @@ The marketer writes "make it shorter" or "add Ankara too" in the same place as t
 
 ## 21. Sending the messages
 
-`messages` has one row for each person and channel. It is both the queue and the record of what happened. The table and the queue exist. The provider, the workers and the rate limit are the next steps.
+`messages` has one row for each person and channel. It is both the queue and the record of what happened. The table, the queue and the mock provider (decision 22) exist. The workers and the rate limit are the next steps.
 
 **The rate limit:** the database gives each message a sending time, 10 ms apart for each channel, and workers reserve 10 at once.
 
@@ -340,3 +341,17 @@ The marketer writes "make it shorter" or "add Ankara too" in the same place as t
 | The provider restarts | It keeps the idempotency keys in its own table, so it still recognizes a repeat |
 
 **What we give up:** the final text is stored for every person, which takes more space. In return, every attempt sends the same text and we can see what each person got.
+
+## 22. The mock provider
+
+It is a separate program that the app only reaches over HTTP, as it would a real SMS and email company. It saves what it sent in its own table, `provider_messages`, with a unique idempotency key. Counting the rows shows whether anyone got a message twice.
+
+**The code is separate too.** At first the provider's settings and queries were in the app's packages, so each program included code of the other. A review of the structure found this. Now the provider has its own, and they share only the database connection and the health check. The one exception is its table: our migrations create it in the same database, because a second database would be a lot of setup for a mock.
+
+**It goes wrong on purpose:** 2% temporary errors, 1% dropped connections after sending, 1% rejected addresses, 5% slow answers and 0.5% extra 429s. The 429 is rare because each one pauses the whole channel. At full speed, 0.5% is already a pause about every 2 seconds. `.env` can change every rate.
+
+**The faults only happen to new messages.** A key that was already sent gets the same answer as before, unless the channel is at its limit. Otherwise a message that a person received could be reported as rejected.
+
+**Tests choose the next fault in code.** The alternative was special phone numbers that always fail, like Stripe's test cards. Those also work by hand, but the fake users would need such numbers.
+
+**What we give up:** it counts its limit of 100 a second in memory, so only one copy can run.
