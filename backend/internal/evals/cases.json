@@ -5,6 +5,7 @@
     "request": "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan Bursa ve İzmir kullanıcılarına ücretsiz kargo hatırlatması gönder. Sadece SMS olsun.",
     "expect": {
       "outcome": "proposal",
+      "no_end_date": true,
       "rule": {"conditions": [{"field": "city", "op": "in", "values": ["Bursa", "İzmir"]}, {"field": "cart_add", "op": "within_days", "days": 30}, {"field": "purchase", "op": "not_within_days", "days": 30}]},
       "channels": "sms_only"
     }
@@ -16,6 +17,7 @@
     "answers": [{"question": "Hangi kanaldan gönderelim?", "answer": "Önce e-posta, izin yoksa SMS"}],
     "expect": {
       "outcome": "proposal",
+      "no_end_date": true,
       "rule": {"conditions": [{"field": "city", "op": "in", "values": ["İstanbul"]}, {"field": "cart_add", "op": "within_days", "days": 30}, {"field": "purchase", "op": "not_within_days", "days": 30}]},
       "channels": "email_first",
       "offer": "30"
@@ -77,6 +79,7 @@
     },
     "expect": {
       "outcome": "proposal",
+      "no_end_date": true,
       "rule": {"conditions": [{"field": "city", "op": "in", "values": ["İstanbul"]}, {"field": "cart_add", "op": "within_days", "days": 30}, {"field": "purchase", "op": "not_within_days", "days": 30}]},
       "channels": "sms_only",
       "offer": "30",

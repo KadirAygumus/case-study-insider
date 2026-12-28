@@ -311,6 +311,7 @@ The marketer writes "make it shorter" or "add Ankara too" in the same place as t
 **Alternative:** a second AI that judges the answers. It could also judge the tone, but it costs money, can be wrong itself, and can give another verdict for the same answer. Now a person reads the texts in the report.
 
 - **It never runs by itself**, because it costs money. `make test` only tests the checks, with made-up answers. It refuses to run without a key or with `AI_ENABLED=false`.
+- **A person's review becomes a check.** Claude wrote "dilediğin zaman" (whenever you like) for an offer without an end date, and the eval counted it as right. Now the prompt forbids it, and the eval looks for a list of such phrases. A list can miss new wordings, but a second AI would have the problems above.
 - **The number of people is made up**, so it needs no database and stays the same while the fake events get older.
 
 **What we give up:** 12 examples show clear mistakes, but not small differences between two models or prompts. Claude can also answer differently each time, so one run is only an indication.

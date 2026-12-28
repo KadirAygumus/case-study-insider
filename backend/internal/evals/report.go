@@ -24,7 +24,7 @@ func Report(answers []Answer, about string) string {
 		fmt.Fprintf(&b, ", and %d without an answer", missing)
 	}
 	fmt.Fprintf(&b, "\n\n%s\n\n", about)
-	b.WriteString("Our own code checks the rule, the channels, the offer, and invented numbers and links. It can't judge the tone, so read the texts below.\n\n")
+	b.WriteString("Our own code checks the rule, the channels, the offer, and invented numbers, links and end dates. It can't judge the tone, so read the texts below.\n\n")
 
 	b.WriteString("| Example | Result | Time |\n| --- | --- | --- |\n")
 	for _, answer := range answers {

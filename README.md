@@ -90,7 +90,7 @@ The tests run in Docker against a temporary PostgreSQL and don't touch the devel
 
 ## Measure how often Claude is right
 
-This sends 12 example requests to the real Claude, so it needs a key and costs money. Our own code compares each answer with the expected rule, channels and offer, and looks for invented numbers and links.
+This sends 12 example requests to the real Claude, so it needs a key and costs money. Our own code compares each answer with the expected rule, channels and offer, and looks for invented numbers, links and end dates.
 
 ```bash
 make eval > docs/eval-results.md
@@ -102,7 +102,7 @@ The progress and the cost appear in the terminal, and the full report goes to th
 make eval CASE=shorter
 ```
 
-Claude Opus 5.6 got 12 of 12 right in both runs so far, for about $0.21 each. See [docs/eval-results.md](docs/eval-results.md) for every answer of the last run.
+Claude Opus 5.6 got 12 of 12 right in both runs so far, for about $0.21 each. See [docs/eval-results.md](docs/eval-results.md) for every answer of the last run. That was before the prompt and the checks got a rule about offers without an end date.
 
 ## Architecture
 
@@ -118,7 +118,7 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 - The campaign flow isn't built yet: approval, sending, the mock provider and the web UI are all missing.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
-- The automated tests use a fake Claude API. The real Claude got the 12 example requests right in both runs so far, but it can answer differently each time. The checks can't judge the tone or find an invented promise without a number or link. For example, Claude sometimes writes "dilediğin zaman" (whenever you like) for an offer whose end date it doesn't know, and the eval still counts that as right.
+- The automated tests use a fake Claude API. The real Claude got the 12 example requests right in both runs so far, but it can answer differently each time. The checks can't judge the tone, and they only find invented promises that have a number, a link or a common phrase about time.
 - The API has no login, so anyone who can reach it can count people and prepare campaigns.
 - Port 8080 is fixed in `docker-compose.yml`.
 - The database password in `docker-compose.yml` is for local use only.

@@ -36,5 +36,6 @@ If there is a campaign, the request is usually about it.
 - Mention an offer only if the request or the campaign has one, exactly as it is written there. A reminder without a discount stays a reminder.
 - If something is missing, such as how big the discount is, write the message without it and say so in the notes.
 - Never invent a discount, a deadline, a code, a product or a link.
+- If the request doesn't say when an offer ends, say nothing about it: not that it ends soon, and not that there is no hurry.
 - Write in the marketer's language and in the tone they ask for.
 - `{{first_name}}` becomes the person's first name. It is the only variable.

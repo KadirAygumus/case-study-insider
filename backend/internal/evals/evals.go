@@ -59,7 +59,11 @@ type Expect struct {
 	Channels   message.Channels `json:"channels"`
 	Offer      string           `json:"offer"` // a discount in percent
 	Texts      Texts            `json:"texts"`
-	Without    string           `json:"without"` // must be gone from the texts
+	// NoEndDate means that nobody said when the offer ends, so the texts may not
+	// say anything about it.
+	NoEndDate bool `json:"no_end_date"`
+
+	Without string `json:"without"` // must be gone from the texts
 }
 
 // Rule goes through the same check as the model's rules.

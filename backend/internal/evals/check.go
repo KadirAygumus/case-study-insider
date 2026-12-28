@@ -17,10 +17,14 @@ var (
 	number  = regexp.MustCompile(`\d+`)
 	percent = regexp.MustCompile(`%\s?\d+|\d+\s?%`)
 	link    = regexp.MustCompile(`(?i)https?://\S+|\b[\w-]+(\.[\w-]+)*\.(com|net|org|io|co|tr)\b\S*`)
+
+	// endDate finds the usual ways to say that an offer ends soon, or never.
+	endDate = regexp.MustCompile(`(?i)(diledi[ğg]in|[iİ]stedi[ğg]in)(iz)? zaman|ne zaman [iİ]sterse|süresiz|acele et|son (fırsat|şans|gün|saat)|sınırlı süre|bitmeden|sona er|` +
+		`whenever you|any ?time|no rush|take your time|last chance|limited time|ends soon|hurry|before it ends`)
 )
 
-// Check returns everything that is wrong. It can't judge the tone, or find an
-// invented promise that has no number and no link.
+// Check returns everything that is wrong. It can't judge the tone, or find every
+// invented promise.
 func (c Case) Check(result composer.Result) []string {
 	var problems []string
 	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
@@ -77,6 +81,9 @@ func (c Case) checkProposal(proposal tools.Proposal) []string {
 		// The subject is short, so it can leave the offer out.
 		if offer := c.Expect.Offer; offer != "" && text.name != "email_subject" && !slices.Contains(percents(text.value), offer) {
 			add("%s doesn't mention %s%%", text.name, offer)
+		}
+		if found := endDate.FindString(text.value); c.Expect.NoEndDate && found != "" {
+			add("%s says %q, but nobody said when the offer ends", text.name, found)
 		}
 		if without := c.Expect.Without; without != "" && strings.Contains(text.value, without) {
 			add("%s still has %q", text.name, without)
