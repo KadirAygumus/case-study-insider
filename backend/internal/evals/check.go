@@ -9,7 +9,7 @@ import (
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
@@ -55,7 +55,7 @@ func (c Case) checkProposal(proposal tools.Proposal) []string {
 	if want := c.Expect.Rule; want != nil && describe(proposal.Rule) != describe(want.Rule) {
 		add("rule is %s, want %s", describe(proposal.Rule), describe(want.Rule))
 	}
-	draft := proposal.Message.Draft()
+	draft := proposal.Content.Draft()
 	if want := c.Expect.Channels; want != "" && draft.Channels != want {
 		add("channels are %s, want %s", draft.Channels, want)
 	}
@@ -92,7 +92,7 @@ func (c Case) checkProposal(proposal tools.Proposal) []string {
 	return append(problems, c.checkAgainstCampaign(draft)...)
 }
 
-func (c Case) checkAgainstCampaign(draft message.Draft) []string {
+func (c Case) checkAgainstCampaign(draft content.Draft) []string {
 	if c.Campaign == nil {
 		return nil
 	}
@@ -131,7 +131,7 @@ func (c Case) given() string {
 type namedText struct{ name, value string }
 
 // textsOf leaves out the texts of channels that aren't used.
-func textsOf(draft message.Draft) []namedText {
+func textsOf(draft content.Draft) []namedText {
 	texts := []namedText{{"sms", draft.SMS}, {"email_subject", draft.EmailSubject}, {"email_body", draft.EmailBody}}
 	return slices.DeleteFunc(texts, func(text namedText) bool { return text.value == "" })
 }

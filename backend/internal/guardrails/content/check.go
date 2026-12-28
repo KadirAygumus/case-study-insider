@@ -1,6 +1,6 @@
-// Package message checks the texts of a campaign, whether Claude or the marketer
+// Package content checks the texts of a campaign, whether Claude or the marketer
 // wrote them.
-package message
+package content
 
 import (
 	"errors"
@@ -43,18 +43,18 @@ type Draft struct {
 	EmailBody    string   `json:"email_body"`
 }
 
-// Message is a draft that passed the guardrail. Its field is private, so code
-// outside this folder can only get a message with text from New.
-type Message struct {
+// Content is a draft that passed the guardrail. Its field is private, so code
+// outside this folder can only get content from New.
+type Content struct {
 	draft Draft
 }
 
-func (m Message) Draft() Draft { return m.draft }
+func (c Content) Draft() Draft { return c.draft }
 
 // New is the guardrail. Its error lists every problem, one per line.
-func New(d Draft) (Message, error) {
+func New(d Draft) (Content, error) {
 	if err := CheckChannels(d.Channels); err != nil {
-		return Message{}, err
+		return Content{}, err
 	}
 
 	usesSMS, usesEmail := d.Channels != EmailOnly, d.Channels != SMSOnly
@@ -68,9 +68,9 @@ func New(d Draft) (Message, error) {
 		err = errors.Join(err, errors.New("email_subject must be one line"))
 	}
 	if err != nil {
-		return Message{}, err
+		return Content{}, err
 	}
-	return Message{draft: d}, nil
+	return Content{draft: d}, nil
 }
 
 func CheckChannels(c Channels) error {

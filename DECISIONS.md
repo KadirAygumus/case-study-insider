@@ -169,7 +169,7 @@ A rule has conditions on `city`, `cart_add` and `purchase`, and a person has to 
 A segment rule or a message is untrusted until it is checked, whether Claude wrote it or the marketer changed it. The checks go in `backend/internal/guardrails/`, with a subfolder for each:
 
 - `segment`: the segment rule and its check
-- `message`: the SMS and email subject limits (not written yet)
+- `content`: the channels, the texts, their length limits and their variables. It was called `message` at first, but that is also what `delivery` calls the messages in the queue
 
 **Alternatives:** a file next to the other `audience` files, which could then bypass the check, or a `guardrail` folder inside each module.
 

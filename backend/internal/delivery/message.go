@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 )
 
 type Channel string
@@ -71,25 +71,25 @@ var ErrClaimLost = errors.New("another worker may have this message")
 // Prepare writes the messages that one person gets, only on channels they agreed to.
 // "SMS first" and "email first" are about consent: a skipped message isn't replaced
 // by one on the other channel.
-func Prepare(m message.Message, p Person) []NewMessage {
+func Prepare(m content.Content, p Person) []NewMessage {
 	d := m.Draft()
 	sms, email := p.SMSOptIn, p.EmailOptIn
 	switch d.Channels {
-	case message.Both:
-	case message.SMSOnly:
+	case content.Both:
+	case content.SMSOnly:
 		email = false
-	case message.EmailOnly:
+	case content.EmailOnly:
 		sms = false
-	case message.SMSFirst:
+	case content.SMSFirst:
 		email = email && !sms
-	case message.EmailFirst:
+	case content.EmailFirst:
 		sms = sms && !email
 	default:
 		return nil
 	}
 
 	withName := func(text string) string {
-		return strings.ReplaceAll(text, message.FirstNameVariable, p.FirstName)
+		return strings.ReplaceAll(text, content.FirstNameVariable, p.FirstName)
 	}
 	var messages []NewMessage
 	if sms {
@@ -109,11 +109,11 @@ func Prepare(m message.Message, p Person) []NewMessage {
 // problemWith checks the text again now that it has the name. A long name can make
 // it too long, and we don't cut a text that the marketer approved.
 func problemWith(m NewMessage) string {
-	draft := message.Draft{Channels: message.SMSOnly, SMS: m.Body}
+	draft := content.Draft{Channels: content.SMSOnly, SMS: m.Body}
 	if m.Channel == Email {
-		draft = message.Draft{Channels: message.EmailOnly, EmailSubject: m.Subject, EmailBody: m.Body}
+		draft = content.Draft{Channels: content.EmailOnly, EmailSubject: m.Subject, EmailBody: m.Body}
 	}
-	if _, err := message.New(draft); err != nil {
+	if _, err := content.New(draft); err != nil {
 		return err.Error()
 	}
 	return ""

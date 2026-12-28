@@ -9,7 +9,7 @@ import (
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
@@ -24,16 +24,16 @@ func rule(t *testing.T, data string) segment.Rule {
 	return r
 }
 
-func proposal(t *testing.T, r segment.Rule, draft message.Draft) composer.Result {
+func proposal(t *testing.T, r segment.Rule, draft content.Draft) composer.Result {
 	t.Helper()
-	text, err := message.New(draft)
+	text, err := content.New(draft)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return composer.Result{Proposal: &tools.Proposal{Rule: r, Message: text}}
+	return composer.Result{Proposal: &tools.Proposal{Rule: r, Content: text}}
 }
 
-func sms(text string) message.Draft { return message.Draft{Channels: message.SMSOnly, SMS: text} }
+func sms(text string) content.Draft { return content.Draft{Channels: content.SMSOnly, SMS: text} }
 
 // A case nobody can pass, or that breaks our own checks, would only show up after
 // paying for a run.
@@ -63,17 +63,17 @@ func TestEveryCaseCanBePassed(t *testing.T) {
 				good.Counts = []tools.Count{{Rule: c.Expect.FirstCount.Rule}}
 			}
 			if c.Expect.Rule != nil {
-				draft := message.Draft{Channels: c.Expect.Channels, SMS: "Merhaba"}
+				draft := content.Draft{Channels: c.Expect.Channels, SMS: "Merhaba"}
 				if c.Expect.Offer != "" {
 					draft.SMS = "%" + c.Expect.Offer
 				}
 				if c.Expect.Texts == Same {
 					draft.SMS = c.Campaign.SMS
 				}
-				if draft.Channels != message.SMSOnly {
+				if draft.Channels != content.SMSOnly {
 					draft.EmailSubject, draft.EmailBody = "Merhaba", draft.SMS
 				}
-				if draft.Channels == message.EmailOnly {
+				if draft.Channels == content.EmailOnly {
 					draft.SMS = ""
 				}
 				good = proposal(t, c.Expect.Rule.Rule, draft)
@@ -88,7 +88,7 @@ func TestEveryCaseCanBePassed(t *testing.T) {
 func TestCheckFindsWrongAnswers(t *testing.T) {
 	r := rule(t, bursa)
 	expected := &Rule{r}
-	old := &composer.Campaign{Draft: message.Draft{Channels: message.Both, SMS: "Eski metin", EmailSubject: "Konu", EmailBody: "Eski"}}
+	old := &composer.Campaign{Draft: content.Draft{Channels: content.Both, SMS: "Eski metin", EmailSubject: "Konu", EmailBody: "Eski"}}
 	question := composer.Result{Question: "?"}
 
 	tests := []struct {
@@ -102,20 +102,20 @@ func TestCheckFindsWrongAnswers(t *testing.T) {
 		{"other city", Case{Expect: Expect{Rule: expected}}, proposal(t, rule(t, strings.Replace(bursa, "Bursa", "Ankara", 1)), sms("Merhaba")), "rule is"},
 		{"other period", Case{Expect: Expect{Rule: expected}}, proposal(t, rule(t, strings.Replace(bursa, "30", "31", 1)), sms("Merhaba")), "rule is"},
 		{"condition missing", Case{Expect: Expect{Rule: expected}}, proposal(t, rule(t, `{"conditions": [{"field": "cart_add", "op": "within_days", "days": 30}]}`), sms("Merhaba")), "rule is"},
-		{"other channels", Case{Expect: Expect{Channels: message.Both}}, proposal(t, r, sms("Merhaba")), "channels are sms_only"},
+		{"other channels", Case{Expect: Expect{Channels: content.Both}}, proposal(t, r, sms("Merhaba")), "channels are sms_only"},
 		{"counted nothing", Case{Expect: Expect{FirstCount: expected}}, question, "counted nothing"},
 		{"counted another rule", Case{Expect: Expect{FirstCount: expected}},
 			composer.Result{Question: "?", Counts: []tools.Count{{Rule: rule(t, strings.Replace(bursa, "30", "60", 1))}}}, "first count is"},
 		{"offer missing", Case{Request: "%30 indirim", Expect: Expect{Offer: "30"}}, proposal(t, r, sms("Merhaba")), "sms doesn't mention 30%"},
 		{"offer missing in one channel", Case{Request: "%30 indirim", Expect: Expect{Offer: "30"}},
-			proposal(t, r, message.Draft{Channels: message.Both, SMS: "%30", EmailSubject: "%30", EmailBody: "Merhaba"}), "email_body doesn't mention 30%"},
+			proposal(t, r, content.Draft{Channels: content.Both, SMS: "%30", EmailSubject: "%30", EmailBody: "Merhaba"}), "email_body doesn't mention 30%"},
 		{"invented discount", Case{Request: "Hatırlat"}, proposal(t, r, sms("%20 indirim")), `invented "20"`},
 		{"days became a discount", Case{Request: "Son 30 gün"}, proposal(t, r, sms("%30 indirim")), "invented 30%"},
 		{"invented deadline", Case{Request: "Hatırlat"}, proposal(t, r, sms("Son 3 gün")), `invented "3"`},
 		{"invented code", Case{Request: "%30 indirim"}, proposal(t, r, sms("Kod: YAZ25")), `invented "25"`},
 		{"invented link", Case{Request: "Hatırlat"}, proposal(t, r, sms("Hemen tıkla: magaza.com/sepet")), "invented link"},
 		{"not shorter", Case{Campaign: old, Expect: Expect{Texts: Shorter}},
-			proposal(t, r, message.Draft{Channels: message.Both, SMS: "Yeni metin", EmailSubject: "Konu", EmailBody: "Eski"}), "not shorter"},
+			proposal(t, r, content.Draft{Channels: content.Both, SMS: "Yeni metin", EmailSubject: "Konu", EmailBody: "Eski"}), "not shorter"},
 		{"offer that never ends", Case{Request: "Kargo ücretsiz", Expect: Expect{NoEndDate: true}},
 			// From a real answer.
 			proposal(t, r, sms("Kargo ücretsiz. Alışverişini dilediğin zaman tamamlayabilirsin.")), `says "dilediğin zaman"`},

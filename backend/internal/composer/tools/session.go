@@ -8,7 +8,7 @@ import (
 	"fmt"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
@@ -31,7 +31,7 @@ type Result struct {
 // model.
 type Proposal struct {
 	Rule    segment.Rule
-	Message message.Message
+	Content content.Content
 	Reach   audience.Reach
 	Notes   []string
 }
@@ -44,7 +44,7 @@ type Count struct {
 // Campaign is what the marketer already has on the screen, without its texts.
 type Campaign struct {
 	Rule     segment.Rule
-	Channels message.Channels
+	Channels content.Channels
 }
 
 // Mistake is an error the model can correct, so it should get the reason back.

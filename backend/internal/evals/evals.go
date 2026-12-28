@@ -13,7 +13,7 @@ import (
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
@@ -56,7 +56,7 @@ type Expect struct {
 	Outcome    Outcome          `json:"outcome"`
 	Rule       *Rule            `json:"rule"`
 	FirstCount *Rule            `json:"first_count"`
-	Channels   message.Channels `json:"channels"`
+	Channels   content.Channels `json:"channels"`
 	Offer      string           `json:"offer"` // a discount in percent
 	Texts      Texts            `json:"texts"`
 	// NoEndDate means that nobody said when the offer ends, so the texts may not

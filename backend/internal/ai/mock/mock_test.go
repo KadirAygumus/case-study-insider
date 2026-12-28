@@ -9,7 +9,7 @@ import (
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
@@ -51,21 +51,21 @@ func TestCaseExampleAsksForTheChannel(t *testing.T) {
 }
 
 func TestCaseExampleFollowsTheChannelAnswer(t *testing.T) {
-	for answer, want := range map[string]message.Channels{
-		"İkisi de olsun":               message.Both,
-		"hem SMS hem e-posta":          message.Both,
-		"Yalnızca SMS":                 message.SMSOnly,
-		"sadece mail":                  message.EmailOnly,
-		"Önce e-posta, izin yoksa SMS": message.EmailFirst,
-		"önce sms, olmazsa mail":       message.SMSFirst,
-		"sen seç":                      message.EmailFirst,
+	for answer, want := range map[string]content.Channels{
+		"İkisi de olsun":               content.Both,
+		"hem SMS hem e-posta":          content.Both,
+		"Yalnızca SMS":                 content.SMSOnly,
+		"sadece mail":                  content.EmailOnly,
+		"Önce e-posta, izin yoksa SMS": content.EmailFirst,
+		"önce sms, olmazsa mail":       content.SMSFirst,
+		"sen seç":                      content.EmailFirst,
 	} {
 		result := compose(t, people{}, " "+CaseExample+"\n", answer)
 		if result.Proposal == nil {
 			t.Errorf("%q: no proposal", answer)
 			continue
 		}
-		if got := result.Proposal.Message.Draft().Channels; got != want {
+		if got := result.Proposal.Content.Draft().Channels; got != want {
 			t.Errorf("%q: channels = %s, want %s", answer, got, want)
 		}
 	}
@@ -132,14 +132,14 @@ func TestShorterExampleKeepsTheOfferAndTheAudience(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		old := before.Message.Draft()
+		old := before.Content.Draft()
 
 		result, err := composer.New(LLM{}, people{}, composer.Limits{}).Compose(t.Context(),
 			composer.Request{Text: ShorterExample, Campaign: &composer.Campaign{Rule: rule, Draft: old}})
 		if err != nil || result.Proposal == nil {
 			t.Fatalf("Compose() = %+v, %v, want a proposal", result, err)
 		}
-		draft := result.Proposal.Message.Draft()
+		draft := result.Proposal.Content.Draft()
 		if !reflect.DeepEqual(result.Proposal.Rule, before.Rule) || draft.Channels != old.Channels {
 			t.Errorf("rule or channels changed: %+v", result.Proposal)
 		}

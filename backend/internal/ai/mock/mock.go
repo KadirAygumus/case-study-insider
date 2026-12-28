@@ -13,7 +13,7 @@ import (
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
@@ -109,24 +109,24 @@ func (c *conversation) caseExample(answer string) ([]composer.ToolCall, error) {
 	}
 
 	channels, note := chooseChannels(answer)
-	draft := message.Draft{
+	draft := content.Draft{
 		Channels:     channels,
 		SMS:          "Merhaba {{first_name}}, sepetindekiler seni özledi! %30 indirimle şimdi tamamlayabilirsin.",
 		EmailSubject: "{{first_name}}, sepetinde %30 indirim var",
 		EmailBody:    "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler seni bekliyor. Üstelik şimdi %30 indirimli.\n\nGörüşmek üzere!",
 	}
 	switch channels {
-	case message.SMSOnly:
+	case content.SMSOnly:
 		draft.EmailSubject, draft.EmailBody = "", ""
-	case message.EmailOnly:
+	case content.EmailOnly:
 		draft.SMS = ""
 	}
 	return propose(rule, draft, note)
 }
 
 func (c *conversation) emptyExample(answer string) ([]composer.ToolCall, error) {
-	draft := message.Draft{
-		Channels: message.SMSOnly,
+	draft := content.Draft{
+		Channels: content.SMSOnly,
 		SMS:      "Merhaba {{first_name}}, sepetindeki ürünlerde şimdi %20 indirim var!",
 	}
 	switch {
@@ -155,16 +155,16 @@ func (c *conversation) emptyExample(answer string) ([]composer.ToolCall, error) 
 var discount = regexp.MustCompile(`%\d+`)
 
 // shorten keeps the discount, if the campaign has one.
-func shorten(old message.Draft) ([]composer.ToolCall, error) {
+func shorten(old content.Draft) ([]composer.ToolCall, error) {
 	text := "sepetin seni bekliyor!"
 	if offer := discount.FindString(old.SMS + old.EmailBody); offer != "" {
 		text = "sepetinde " + offer + " indirim var!"
 	}
 	input := map[string]any{"sms": "", "email_subject": "", "email_body": "", "notes": []string{"Metinleri kısalttım."}}
-	if old.Channels != message.EmailOnly {
+	if old.Channels != content.EmailOnly {
 		input["sms"] = "{{first_name}}, " + text
 	}
-	if old.Channels != message.SMSOnly {
+	if old.Channels != content.SMSOnly {
 		input["email_subject"] = "{{first_name}}, " + text
 		input["email_body"] = "Merhaba {{first_name}}, " + text
 	}
@@ -172,23 +172,23 @@ func shorten(old message.Draft) ([]composer.ToolCall, error) {
 }
 
 // chooseChannels only looks for a few words.
-func chooseChannels(answer string) (message.Channels, string) {
+func chooseChannels(answer string) (content.Channels, string) {
 	sms := strings.Index(answer, "sms")
 	email := max(strings.Index(answer, "posta"), strings.Index(answer, "mail"))
 	first := strings.Contains(answer, "önce")
 	switch {
 	case first && sms >= 0 && (email < 0 || sms < email):
-		return message.SMSFirst, "Önce SMS, izin yoksa e-posta gönderilecek."
+		return content.SMSFirst, "Önce SMS, izin yoksa e-posta gönderilecek."
 	case first && email >= 0:
-		return message.EmailFirst, "Önce e-posta, izin yoksa SMS gönderilecek."
+		return content.EmailFirst, "Önce e-posta, izin yoksa SMS gönderilecek."
 	case strings.Contains(answer, "kisi"), sms >= 0 && email >= 0:
-		return message.Both, "İki kanala da izin verenler iki mesaj alacak."
+		return content.Both, "İki kanala da izin verenler iki mesaj alacak."
 	case sms >= 0:
-		return message.SMSOnly, "Yalnızca SMS gönderilecek."
+		return content.SMSOnly, "Yalnızca SMS gönderilecek."
 	case email >= 0:
-		return message.EmailOnly, "Yalnızca e-posta gönderilecek."
+		return content.EmailOnly, "Yalnızca e-posta gönderilecek."
 	default:
-		return message.EmailFirst, "Kanalı cevabından anlayamadım. Önce e-posta, izin yoksa SMS gönderileceğini varsaydım."
+		return content.EmailFirst, "Kanalı cevabından anlayamadım. Önce e-posta, izin yoksa SMS gönderileceğini varsaydım."
 	}
 }
 
@@ -205,7 +205,7 @@ func ask(question string) ([]composer.ToolCall, error) {
 	return call("ask_marketer", map[string]any{"question": question})
 }
 
-func propose(rule map[string]any, draft message.Draft, note string) ([]composer.ToolCall, error) {
+func propose(rule map[string]any, draft content.Draft, note string) ([]composer.ToolCall, error) {
 	return call("propose_campaign", map[string]any{
 		"rule":          rule,
 		"channels":      draft.Channels,

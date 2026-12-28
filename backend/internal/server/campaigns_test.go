@@ -41,8 +41,8 @@ var fortyPeople = countFunc(func(context.Context, segment.Rule) (audience.Reach,
 func postCompose(ctx context.Context, llm composer.LLM, people audience.Store, body string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/campaigns/compose", strings.NewReader(body))
-	campaigns := composer.New(llm, people, composer.Limits{Counts: 5, Questions: 2})
-	New(nil, people, campaigns).ServeHTTP(rec, req)
+	assistant := composer.New(llm, people, composer.Limits{Counts: 5, Questions: 2})
+	New(nil, people, assistant).ServeHTTP(rec, req)
 	return rec
 }
 

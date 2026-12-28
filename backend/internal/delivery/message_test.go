@@ -5,29 +5,29 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 )
 
 func TestPrepareFollowsConsentAndChannels(t *testing.T) {
 	tests := []struct {
-		channels message.Channels
+		channels content.Channels
 		both     string // what someone who agreed to both channels gets
 		sms      string // what someone who only agreed to SMS gets
 		email    string // what someone who only agreed to email gets
 	}{
-		{message.Both, "sms email", "sms", "email"},
-		{message.SMSOnly, "sms", "sms", ""},
-		{message.EmailOnly, "email", "", "email"},
-		{message.SMSFirst, "sms", "sms", "email"},
-		{message.EmailFirst, "email", "sms", "email"},
+		{content.Both, "sms email", "sms", "email"},
+		{content.SMSOnly, "sms", "sms", ""},
+		{content.EmailOnly, "email", "", "email"},
+		{content.SMSFirst, "sms", "sms", "email"},
+		{content.EmailFirst, "email", "sms", "email"},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.channels), func(t *testing.T) {
-			draft := message.Draft{Channels: tt.channels}
-			if tt.channels != message.EmailOnly {
+			draft := content.Draft{Channels: tt.channels}
+			if tt.channels != content.EmailOnly {
 				draft.SMS = "Merhaba"
 			}
-			if tt.channels != message.SMSOnly {
+			if tt.channels != content.SMSOnly {
 				draft.EmailSubject, draft.EmailBody = "Konu", "Merhaba"
 			}
 			m := check(t, draft)
@@ -56,8 +56,8 @@ func TestPrepareFollowsConsentAndChannels(t *testing.T) {
 }
 
 func TestPrepareWritesTheName(t *testing.T) {
-	m := check(t, message.Draft{
-		Channels:     message.Both,
+	m := check(t, content.Draft{
+		Channels:     content.Both,
 		SMS:          "{{first_name}}, sepetin bekliyor. Görüşürüz {{first_name}}!",
 		EmailSubject: "Merhaba {{first_name}}",
 		EmailBody:    "Selam {{first_name}},\n\nSepetin bekliyor.",
@@ -77,9 +77,9 @@ func TestPrepareWritesTheName(t *testing.T) {
 // A name can break a rule that the text itself followed.
 func TestPrepareSkipsATextThatTheNameBreaks(t *testing.T) {
 	// 160 characters with the variable in it.
-	sms := message.FirstNameVariable + strings.Repeat("ş", 146)
+	sms := content.FirstNameVariable + strings.Repeat("ş", 146)
 	// 80 characters with the variable in it.
-	subject := message.FirstNameVariable + strings.Repeat("ş", 66)
+	subject := content.FirstNameVariable + strings.Repeat("ş", 66)
 
 	tests := []struct {
 		name      string
@@ -94,7 +94,7 @@ func TestPrepareSkipsATextThatTheNameBreaks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := check(t, message.Draft{Channels: message.Both, SMS: sms, EmailSubject: subject, EmailBody: "Merhaba"})
+			m := check(t, content.Draft{Channels: content.Both, SMS: sms, EmailSubject: subject, EmailBody: "Merhaba"})
 			got := Prepare(m, Person{ID: 7, FirstName: tt.firstName, SMSOptIn: true, EmailOptIn: true})
 			if len(got) != 2 {
 				t.Fatalf("Prepare() = %+v, want an SMS and an email", got)
@@ -109,11 +109,11 @@ func TestPrepareSkipsATextThatTheNameBreaks(t *testing.T) {
 	}
 }
 
-func check(t *testing.T, d message.Draft) message.Message {
+func check(t *testing.T, d content.Draft) content.Content {
 	t.Helper()
-	m, err := message.New(d)
+	m, err := content.New(d)
 	if err != nil {
-		t.Fatalf("message.New() error = %v", err)
+		t.Fatalf("content.New() error = %v", err)
 	}
 	return m
 }

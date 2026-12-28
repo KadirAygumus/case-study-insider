@@ -1,4 +1,4 @@
-package message
+package content
 
 import (
 	"strings"
@@ -14,13 +14,13 @@ func valid() Draft {
 	}
 }
 
-func TestCheckedMessageKeepsTheText(t *testing.T) {
-	message, err := New(valid())
+func TestCheckedContentKeepsTheText(t *testing.T) {
+	checked, err := New(valid())
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	if message.Draft() != valid() {
-		t.Errorf("Draft() = %+v, want %+v", message.Draft(), valid())
+	if checked.Draft() != valid() {
+		t.Errorf("Draft() = %+v, want %+v", checked.Draft(), valid())
 	}
 }
 

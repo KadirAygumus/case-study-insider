@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 )
 
 var askMarketerTool = Tool{
@@ -25,7 +25,7 @@ func (s *Session) askMarketer(input json.RawMessage) error {
 	if s.answers >= s.limits.Questions {
 		return Mistake{errors.New("no questions left, so propose a campaign and explain your assumptions in the notes")}
 	}
-	if err := message.CheckNote(question.Question); err != nil {
+	if err := content.CheckNote(question.Question); err != nil {
 		return Mistake{err}
 	}
 	s.Result.Question = question.Question

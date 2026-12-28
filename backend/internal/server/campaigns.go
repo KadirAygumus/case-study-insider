@@ -9,7 +9,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
@@ -34,7 +34,7 @@ type composeResponse struct {
 
 type proposalResponse struct {
 	Rule ruleResponse `json:"rule"`
-	message.Draft
+	content.Draft
 	Notes []string      `json:"notes"`
 	Reach reachResponse `json:"reach"`
 }
@@ -51,7 +51,7 @@ type ruleResponse struct {
 
 // composeCampaign turns the marketer's request into a question or a proposal, which
 // can be a changed version of the campaign on their screen. It saves nothing.
-func composeCampaign(campaigns *composer.Composer) echo.HandlerFunc {
+func composeCampaign(assistant *composer.Composer) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		body, status, err := readBody(c, maxComposeKB)
 		if err != nil {
@@ -66,14 +66,14 @@ func composeCampaign(campaigns *composer.Composer) echo.HandlerFunc {
 
 		// This context is cancelled when the client leaves, which stops the work.
 		ctx := c.Request().Context()
-		result, err := campaigns.Compose(ctx, composer.Request{Text: request.Request, Answers: request.Answers, Campaign: request.Campaign})
+		result, err := assistant.Compose(ctx, composer.Request{Text: request.Request, Answers: request.Answers, Campaign: request.Campaign})
 		if ctx.Err() != nil {
 			return c.NoContent(statusClientClosedRequest)
 		}
 		if err != nil {
 			return sendComposeError(c, err)
 		}
-		return c.JSON(http.StatusOK, newComposeResponse(campaigns.LLM(), result))
+		return c.JSON(http.StatusOK, newComposeResponse(assistant.LLM(), result))
 	}
 }
 
@@ -106,7 +106,7 @@ func newComposeResponse(llm string, result composer.Result) composeResponse {
 	if proposal := result.Proposal; proposal != nil {
 		response.Proposal = &proposalResponse{
 			Rule:  ruleResponse{proposal.Rule.Conditions()},
-			Draft: proposal.Message.Draft(),
+			Draft: proposal.Content.Draft(),
 			Notes: proposal.Notes,
 			Reach: reachResponse(proposal.Reach),
 		}

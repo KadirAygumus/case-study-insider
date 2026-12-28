@@ -10,13 +10,13 @@ import (
 	"github.com/KadirAygumus/case-study-insider/backend/internal/health"
 )
 
-func New(db health.Pinger, people audience.Store, campaigns *composer.Composer) *echo.Echo {
+func New(db health.Pinger, people audience.Store, assistant *composer.Composer) *echo.Echo {
 	e := echo.New()
 	e.Use(middleware.RequestLogger())
 	e.Use(middleware.Recover())
 
 	e.GET("/health", health.Handler(db))
 	e.POST("/segments/preview", previewSegment(people))
-	e.POST("/campaigns/compose", composeCampaign(campaigns))
+	e.POST("/campaigns/compose", composeCampaign(assistant))
 	return e
 }

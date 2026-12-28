@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 )
 
 // It has no field for the rule or the channels, so a change to the texts can never
@@ -40,11 +40,11 @@ func parseRewrite(input json.RawMessage, campaign Campaign) (Proposal, error) {
 	if err := decode(input, &rewritten); err != nil {
 		return Proposal{}, err
 	}
-	text, err := message.New(message.Draft{
+	text, err := content.New(content.Draft{
 		Channels:     campaign.Channels,
 		SMS:          rewritten.SMS,
 		EmailSubject: rewritten.EmailSubject,
 		EmailBody:    rewritten.EmailBody,
 	})
-	return Proposal{Rule: campaign.Rule, Message: text, Notes: rewritten.Notes}, errors.Join(err, checkNotes(rewritten.Notes))
+	return Proposal{Rule: campaign.Rule, Content: text, Notes: rewritten.Notes}, errors.Join(err, checkNotes(rewritten.Notes))
 }

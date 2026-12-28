@@ -29,7 +29,7 @@ The backend is a modular monolith with four modules under `backend/internal/`: `
 
 `mockprovider/` is the pretend SMS and email company, started by `cmd/mockprovider`. The rest of the app may only talk to it over HTTP. It never imports `mockprovider` or `providerstore`, and never uses the table `provider_messages`. The provider never imports the app's modules, `config`, `server` or `queries`. Tests choose which fault comes next with the function they pass to `New`.
 
-`guardrails/` holds the checks on what Claude or the marketer writes, and nothing else. Each check has its own subfolder. `segment` checks the segment rule and `message` checks the channels and the texts.
+`guardrails/` holds the checks on what Claude or the marketer writes, and nothing else. Each check has its own subfolder. `segment` checks the segment rule and `content` checks the channels and the texts.
 
 `composer` lets the LLM choose its next step by calling a tool. Each tool has its own file in `composer/tools/`, and each task has its own prompt in `composer/prompts/`. No tool may send, approve or save anything.
 

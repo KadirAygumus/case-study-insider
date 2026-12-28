@@ -58,8 +58,8 @@ func run() error {
 	people := queries.NewAudienceStore(db)
 	llm := chooseLLM(cfg)
 	slog.Info("llm chosen", "llm", llm.Name())
-	campaigns := composer.New(llm, people, composer.Limits{Counts: cfg.MaxCounts, Questions: cfg.MaxQuestions})
-	if err := start.Start(ctx, server.New(sqlDB, people, campaigns)); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	assistant := composer.New(llm, people, composer.Limits{Counts: cfg.MaxCounts, Questions: cfg.MaxQuestions})
+	if err := start.Start(ctx, server.New(sqlDB, people, assistant)); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil

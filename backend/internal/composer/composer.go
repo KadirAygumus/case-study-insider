@@ -15,7 +15,7 @@ import (
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
@@ -49,7 +49,7 @@ type Request struct {
 // to ask for a change.
 type Campaign struct {
 	Rule json.RawMessage `json:"rule"`
-	message.Draft
+	content.Draft
 }
 
 type Answer struct {
@@ -109,7 +109,7 @@ func (c *Composer) Compose(ctx context.Context, request Request) (Result, error)
 			reply.Text = "Answer by calling one of the tools."
 		}
 		for _, call := range calls {
-			content, err := session.Run(ctx, call.Name, call.Input)
+			output, err := session.Run(ctx, call.Name, call.Input)
 			var wrong tools.Mistake
 			if err != nil && !errors.As(err, &wrong) {
 				return Result{}, err
@@ -118,9 +118,9 @@ func (c *Composer) Compose(ctx context.Context, request Request) (Result, error)
 				return session.Result, nil
 			}
 			if err != nil {
-				content = wrong.Error()
+				output = wrong.Error()
 			}
-			reply.Results = append(reply.Results, ToolResult{CallID: call.ID, Content: content, IsError: err != nil})
+			reply.Results = append(reply.Results, ToolResult{CallID: call.ID, Content: output, IsError: err != nil})
 		}
 	}
 	return Result{}, ErrNoAnswer
@@ -153,7 +153,7 @@ func checkCampaign(campaign *Campaign) (*tools.Campaign, error) {
 	if err != nil {
 		return nil, RequestError{"campaign: " + err.Error()}
 	}
-	if err := message.CheckChannels(campaign.Channels); err != nil {
+	if err := content.CheckChannels(campaign.Channels); err != nil {
 		return nil, RequestError{"campaign: " + err.Error()}
 	}
 	return &tools.Campaign{Rule: rule, Channels: campaign.Channels}, nil

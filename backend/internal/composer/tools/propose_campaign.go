@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
@@ -20,7 +20,7 @@ var proposeCampaignTool = Tool{
 		"rule": ruleSchema,
 		"channels": map[string]any{
 			"type": "string",
-			"enum": []message.Channels{message.Both, message.SMSOnly, message.EmailOnly, message.SMSFirst, message.EmailFirst},
+			"enum": []content.Channels{content.Both, content.SMSOnly, content.EmailOnly, content.SMSFirst, content.EmailFirst},
 			"description": "both: every channel a person agreed to. sms_only, email_only: only that channel. " +
 				"sms_first: SMS, or email for people who didn't agree to SMS. email_first: the other way around.",
 		},
@@ -56,7 +56,7 @@ func (s *Session) finish(ctx context.Context, proposal Proposal, err error) erro
 func parseProposal(input json.RawMessage) (Proposal, error) {
 	var proposed struct {
 		Rule json.RawMessage `json:"rule"`
-		message.Draft
+		content.Draft
 		Notes []string `json:"notes"`
 	}
 	if err := decode(input, &proposed); err != nil {
@@ -67,14 +67,14 @@ func parseProposal(input json.RawMessage) (Proposal, error) {
 	if ruleErr != nil {
 		ruleErr = fmt.Errorf("rule: %w", ruleErr)
 	}
-	text, textErr := message.New(proposed.Draft)
-	return Proposal{Rule: rule, Message: text, Notes: proposed.Notes}, errors.Join(ruleErr, textErr, checkNotes(proposed.Notes))
+	text, textErr := content.New(proposed.Draft)
+	return Proposal{Rule: rule, Content: text, Notes: proposed.Notes}, errors.Join(ruleErr, textErr, checkNotes(proposed.Notes))
 }
 
 func checkNotes(notes []string) error {
 	var err error
 	for i, note := range notes {
-		if noteErr := message.CheckNote(note); noteErr != nil {
+		if noteErr := content.CheckNote(note); noteErr != nil {
 			err = errors.Join(err, fmt.Errorf("note %d: %w", i+1, noteErr))
 		}
 	}

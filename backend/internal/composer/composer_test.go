@@ -12,7 +12,7 @@ import (
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/message"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
@@ -97,10 +97,10 @@ func TestCountThenPropose(t *testing.T) {
 		t.Errorf("result of the count = %+v", got)
 	}
 	rule, _ := segment.ParseRule([]byte(bursa30))
-	msg, _ := message.New(message.Draft{Channels: message.SMSOnly, SMS: "Merhaba {{first_name}}"})
+	msg, _ := content.New(content.Draft{Channels: content.SMSOnly, SMS: "Merhaba {{first_name}}"})
 	want := Result{
 		Counts:   []tools.Count{{Rule: rule, Reach: reach}},
-		Proposal: &tools.Proposal{Rule: rule, Message: msg, Reach: reach, Notes: []string{"Yalnızca SMS seçildi."}},
+		Proposal: &tools.Proposal{Rule: rule, Content: msg, Reach: reach, Notes: []string{"Yalnızca SMS seçildi."}},
 	}
 	if !reflect.DeepEqual(result, want) {
 		t.Errorf("Compose() = %+v, want %+v", result, want)
@@ -281,9 +281,9 @@ func TestBadRequestsNeverReachTheModel(t *testing.T) {
 		"long answer":                    {Text: "Bursa", Answers: []Answer{{Question: "Kanal?", Answer: long}}},
 		"long question":                  {Text: "Bursa", Answers: []Answer{{Question: long, Answer: "SMS"}}},
 		"too many answers":               {Text: "Bursa", Answers: []Answer{answer, answer, answer}},
-		"campaign without a rule":        {Text: "Daha kısa yap", Campaign: &Campaign{Draft: message.Draft{Channels: message.SMSOnly}}},
-		"campaign for everyone":          {Text: "Daha kısa yap", Campaign: &Campaign{Rule: json.RawMessage(everyone), Draft: message.Draft{Channels: message.SMSOnly}}},
-		"campaign with unknown channels": {Text: "Daha kısa yap", Campaign: &Campaign{Rule: json.RawMessage(bursa30), Draft: message.Draft{Channels: "fax"}}},
+		"campaign without a rule":        {Text: "Daha kısa yap", Campaign: &Campaign{Draft: content.Draft{Channels: content.SMSOnly}}},
+		"campaign for everyone":          {Text: "Daha kısa yap", Campaign: &Campaign{Rule: json.RawMessage(everyone), Draft: content.Draft{Channels: content.SMSOnly}}},
+		"campaign with unknown channels": {Text: "Daha kısa yap", Campaign: &Campaign{Rule: json.RawMessage(bursa30), Draft: content.Draft{Channels: "fax"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			llm := &script{err: errors.New("the model was called")}
@@ -318,7 +318,7 @@ func rewriteInput(sms, subject string) string {
 
 // onScreen has an SMS that is too long, which is a good reason to ask for a change.
 func onScreen() *Campaign {
-	return &Campaign{Rule: json.RawMessage(bursa30), Draft: message.Draft{Channels: message.SMSOnly, SMS: strings.Repeat("a", 161)}}
+	return &Campaign{Rule: json.RawMessage(bursa30), Draft: content.Draft{Channels: content.SMSOnly, SMS: strings.Repeat("a", 161)}}
 }
 
 func TestRewriteChangesOnlyTheTexts(t *testing.T) {
@@ -330,8 +330,8 @@ func TestRewriteChangesOnlyTheTexts(t *testing.T) {
 		t.Fatalf("Compose() error = %v", err)
 	}
 	rule, _ := segment.ParseRule([]byte(bursa30))
-	msg, _ := message.New(message.Draft{Channels: message.SMSOnly, SMS: "Kısa"})
-	want := Result{Proposal: &tools.Proposal{Rule: rule, Message: msg, Reach: reach, Notes: []string{"Kısalttım."}}}
+	msg, _ := content.New(content.Draft{Channels: content.SMSOnly, SMS: "Kısa"})
+	want := Result{Proposal: &tools.Proposal{Rule: rule, Content: msg, Reach: reach, Notes: []string{"Kısalttım."}}}
 	if !reflect.DeepEqual(result, want) {
 		t.Errorf("Compose() = %+v, want %+v", result, want)
 	}

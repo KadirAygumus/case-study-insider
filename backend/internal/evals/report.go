@@ -74,7 +74,7 @@ func (a Answer) write(b *strings.Builder) {
 	}
 	field("question", a.Result.Question)
 	if proposal := a.Result.Proposal; proposal != nil {
-		draft := proposal.Message.Draft()
+		draft := proposal.Content.Draft()
 		field("rule", describe(proposal.Rule))
 		field("channels", string(draft.Channels))
 		for _, text := range textsOf(draft) {
