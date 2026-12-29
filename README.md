@@ -78,13 +78,19 @@ curl -X PUT http://localhost:8080/campaigns/1 -d '{"version": 1, "rule": {"condi
 curl http://localhost:8080/campaigns/1
 ```
 
+Approve version 2, the one you just edited. This puts the messages in the queue, and the workers start sending them to the mock provider. Approving it again sends nothing twice:
+
+```bash
+curl http://localhost:8080/campaigns/1/approve -d '{"version": 2}'
+```
+
 To see how many messages are waiting, sent or failed, and whether a channel is paused:
 
 ```bash
 curl http://localhost:8080/metrics
 ```
 
-It uses the text format of Prometheus. All numbers are 0 for now, because nothing puts messages in the queue yet.
+It uses the text format of Prometheus. All numbers are 0 until you approve a campaign.
 
 ## Use the real Claude
 
@@ -150,7 +156,8 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 ## Known limitations
 
-- The campaign flow isn't finished yet: drafts can be saved, but approval and the web UI are missing, so nothing puts messages in the queue.
+- There is no web UI yet, so everything goes through the API. A campaign doesn't show how many of its messages were sent, only `/metrics` does, for all campaigns together.
+- The queue is first come, first served. A small campaign that is approved after a large one waits for it, and messages that are tried again go behind it.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
 - The automated tests use a fake Claude API. The real Claude got the 12 example requests right in both runs so far, but it can answer differently each time. The checks can't judge the tone, and they only find invented promises that have a number, a link or a common phrase about time.
 - The API has no login, so anyone who can reach it can count people and prepare campaigns.

@@ -91,6 +91,30 @@ func getCampaign(store campaign.Store) echo.HandlerFunc {
 	}
 }
 
+func approveCampaign(store campaign.Store) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		id, err := campaignID(c)
+		if err != nil {
+			return sendCampaignError(c, err)
+		}
+		// Version is the one that the marketer saw.
+		var request struct {
+			Version int `json:"version"`
+		}
+		if status, err := readJSON(c, maxCampaignKB, &request); err != nil {
+			return sendError(c, status, err.Error())
+		}
+		if request.Version == 0 {
+			return sendError(c, http.StatusBadRequest, "version is missing")
+		}
+		approved, err := store.Approve(c.Request().Context(), id, request.Version)
+		if err != nil {
+			return sendCampaignError(c, err)
+		}
+		return c.JSON(http.StatusOK, newCampaignResponse(approved))
+	}
+}
+
 func campaignID(c *echo.Context) (int64, error) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
@@ -106,6 +130,7 @@ func sendCampaignError(c *echo.Context, err error) error {
 		campaign.ErrNotFound: http.StatusNotFound,
 		campaign.ErrChanged:  http.StatusConflict,
 		campaign.ErrApproved: http.StatusConflict,
+		campaign.ErrNobody:   http.StatusUnprocessableEntity,
 	} {
 		if errors.Is(err, known) {
 			return sendError(c, status, known.Error())

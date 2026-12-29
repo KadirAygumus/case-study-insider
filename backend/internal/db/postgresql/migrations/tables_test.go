@@ -83,10 +83,14 @@ func TestMessageRules(t *testing.T) {
 	if err != nil {
 		t.Fatalf("add user: %v", err)
 	}
+	if err := testdb.AddCampaign(db, 1); err != nil {
+		t.Fatal(err)
+	}
 	token := "token"
 
 	tests := []struct {
 		name       string
+		campaignID int64
 		userID     int64
 		channel    string
 		status     string
@@ -94,20 +98,21 @@ func TestMessageRules(t *testing.T) {
 		claim      *string
 		constraint string
 	}{
-		{"queued SMS", userID, "sms", "queued", "", nil, ""},
-		{"the same SMS again", userID, "sms", "queued", "", nil, "messages_once_per_person"},
-		{"email to the same person", userID, "email", "sending", "", &token, ""},
-		{"unknown user", userID + 1, "sms", "queued", "", nil, "messages_user_id_fkey"},
-		{"unknown channel", userID, "push", "queued", "", nil, "messages_channel_check"},
-		{"unknown status", userID, "sms", "lost", "", nil, "messages_status_check"},
-		{"sending without a worker", userID, "sms", "sending", "", nil, "messages_claimed_while_sending"},
-		{"sent but still claimed", userID, "sms", "sent", "", &token, "messages_claimed_while_sending"},
-		{"skipped without a reason", userID, "sms", "skipped", "", nil, "messages_reason_given"},
+		{"queued SMS", 1, userID, "sms", "queued", "", nil, ""},
+		{"the same SMS again", 1, userID, "sms", "queued", "", nil, "messages_once_per_person"},
+		{"email to the same person", 1, userID, "email", "sending", "", &token, ""},
+		{"unknown campaign", 2, userID, "sms", "queued", "", nil, "messages_campaign_id_fkey"},
+		{"unknown user", 1, userID + 1, "sms", "queued", "", nil, "messages_user_id_fkey"},
+		{"unknown channel", 1, userID, "push", "queued", "", nil, "messages_channel_check"},
+		{"unknown status", 1, userID, "sms", "lost", "", nil, "messages_status_check"},
+		{"sending without a worker", 1, userID, "sms", "sending", "", nil, "messages_claimed_while_sending"},
+		{"sent but still claimed", 1, userID, "sms", "sent", "", &token, "messages_claimed_while_sending"},
+		{"skipped without a reason", 1, userID, "sms", "skipped", "", nil, "messages_reason_given"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := db.Exec(`INSERT INTO messages (campaign_id, user_id, channel, subject, body, status, reason, claim)
-				VALUES (1, ?, ?, '', 'Merhaba', ?, ?, ?)`, tt.userID, tt.channel, tt.status, tt.reason, tt.claim).Error
+				VALUES (?, ?, ?, '', 'Merhaba', ?, ?, ?)`, tt.campaignID, tt.userID, tt.channel, tt.status, tt.reason, tt.claim).Error
 			checkConstraint(t, err, tt.constraint)
 		})
 	}

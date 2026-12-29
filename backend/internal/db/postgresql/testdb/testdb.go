@@ -66,3 +66,10 @@ func AddUser(db *gorm.DB, email, phone string) (id int64, err error) {
 		VALUES ('Ayşe', 'Yılmaz', ?, ?, 'İstanbul') RETURNING id`, email, phone).Scan(&id).Error
 	return id, err
 }
+
+// AddCampaign adds a campaign with this ID, for tests that only need messages to
+// belong to one. It does nothing if the campaign is already there.
+func AddCampaign(db *gorm.DB, id int64) error {
+	return db.Exec(`INSERT INTO campaigns (id, rule, channels, sms, email_subject, email_body)
+		OVERRIDING SYSTEM VALUE VALUES (?, '{}', 'both', '', '', '') ON CONFLICT DO NOTHING`, id).Error
+}

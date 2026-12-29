@@ -6,7 +6,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Current state
 
-`backend/` has a Go API with `GET /health`, `GET /metrics` for the state of the queue and the channels, and `POST /segments/preview`, which counts the people a segment rule matches, and `POST /campaigns/compose`, which turns the marketer's request into a question or a proposal, or changes the campaign that comes with it. `POST /campaigns` saves a campaign as a draft, and `GET` and `PUT /campaigns/:id` read and edit it. Composing uses Claude when `ANTHROPIC_API_KEY` is set and `AI_ENABLED` isn't `false`, and otherwise a mock LLM that knows two requests and one change. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. A separate `mockprovider` program pretends to be the SMS and email company, and a `worker` program sends it the messages in the queue. The worker has a separate provider address for SMS and for email. All workers together stay under a speed limit for each channel. `docker compose up` runs two copies of the worker. The backend uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which holds both the data and the queue, and Anthropic's Go library for Claude. Ask before adding other libraries.
+`backend/` has a Go API with `GET /health`, `GET /metrics` for the state of the queue and the channels, and `POST /segments/preview`, which counts the people a segment rule matches, and `POST /campaigns/compose`, which turns the marketer's request into a question or a proposal, or changes the campaign that comes with it. `POST /campaigns` saves a campaign as a draft, and `GET` and `PUT /campaigns/:id` read and edit it. `POST /campaigns/:id/approve` puts its messages in the queue. Composing uses Claude when `ANTHROPIC_API_KEY` is set and `AI_ENABLED` isn't `false`, and otherwise a mock LLM that knows two requests and one change. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. A separate `mockprovider` program pretends to be the SMS and email company, and a `worker` program sends it the messages in the queue. The worker has a separate provider address for SMS and for email. All workers together stay under a speed limit for each channel. `docker compose up` runs two copies of the worker. The backend uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which holds both the data and the queue, and Anthropic's Go library for Claude. Ask before adding other libraries.
 
 ## Commands
 
@@ -16,7 +16,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Architecture
 
-The backend is a modular monolith with four modules under `backend/internal/`: `audience`, `composer`, `campaign` and `delivery`. `audience` and `composer` exist, `campaign` saves and edits drafts, and `delivery` writes each person's messages and sends them from the queue. Nothing puts messages in the queue yet, because that happens when a campaign is approved. Modules contain only business rules. Each replaceable technology has its own folder next to them, grouped by purpose:
+The backend is a modular monolith with four modules under `backend/internal/`: `audience`, `composer`, `campaign` and `delivery`. All four exist. `campaign` saves, edits and approves campaigns, and `delivery` writes each person's messages and sends them from the queue. Modules contain only business rules. Each replaceable technology has its own folder next to them, grouped by purpose:
 
 - `db/postgresql`: the PostgreSQL connection, with `migrations/`, `models/` (one file for each table) and `queries/` (one file for each module). `providerstore/` belongs to the mock provider only. `testdb/` creates temporary databases for the tests.
 - `ai/claude` and `ai/mock`: the LLM clients. `cmd/api` picks one.
@@ -43,7 +43,7 @@ Decisions 4, 5, 9 and 14 in [DECISIONS.md](DECISIONS.md) explain what each modul
 - A module never writes to another module's tables. In `db/postgresql/queries`, keep each module's queries in their own file. Nothing outside `db/postgresql` uses its models.
 - To change a table, add the next numbered file to `db/postgresql/migrations`. goose runs each file once, so editing one that has already run changes nothing.
 - The module that uses an interface defines it. Write one only for the LLM, the database, the provider and calls between modules.
-- The one exception: approving a campaign and queueing its messages share a transaction, in a single function in `db/postgresql/queries`.
+- The one exception: approving a campaign and queueing its messages share a transaction, in `queries/approval.go`.
 
 ## Rules for the code
 

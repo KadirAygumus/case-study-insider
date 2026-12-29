@@ -31,6 +31,9 @@ func TestNobodyGetsAMessageTwice(t *testing.T) {
 		messages = append(messages, delivery.NewMessage{UserID: id, Channel: delivery.SMS, Body: "Merhaba"})
 	}
 	store := queries.NewDeliveryStore(db)
+	if err := testdb.AddCampaign(db, 1); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.Enqueue(t.Context(), 1, messages); err != nil {
 		t.Fatal(err)
 	}
@@ -115,6 +118,9 @@ func TestTwoWorkersShareTheSpeedLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := queries.NewDeliveryStore(db)
+	if err := testdb.AddCampaign(db, 1); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.Enqueue(t.Context(), 1, messages); err != nil {
 		t.Fatal(err)
 	}

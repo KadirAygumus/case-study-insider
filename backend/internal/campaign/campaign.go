@@ -32,6 +32,7 @@ var (
 	// ErrChanged means that someone else saved the campaign in the meantime.
 	ErrChanged  = errors.New("the campaign was changed in the meantime")
 	ErrApproved = errors.New("the campaign is already approved")
+	ErrNobody   = errors.New("nobody can be reached: no one matches the audience and agreed to the channels")
 )
 
 // Store is what this module needs from the database.
@@ -41,6 +42,10 @@ type Store interface {
 	// ErrNotFound, ErrChanged or ErrApproved otherwise.
 	Update(ctx context.Context, id int64, version int, d Details) (Campaign, error)
 	Get(ctx context.Context, id int64) (Campaign, error)
+	// Approve puts the campaign's messages in the queue. Everything is saved together
+	// or not at all. Approving the same version again changes nothing and returns the
+	// approved campaign. It can return ErrNotFound, ErrChanged or ErrNobody.
+	Approve(ctx context.Context, id int64, version int) (Campaign, error)
 }
 
 // Check runs both guardrails, because the marketer may have edited everything. Its

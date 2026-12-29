@@ -57,6 +57,9 @@ func TestQueueingTwiceChangesNothing(t *testing.T) {
 	}
 
 	// Another campaign may write to the same people.
+	if err := testdb.AddCampaign(db, campaignID+1); err != nil {
+		t.Fatal(err)
+	}
 	if err := NewDeliveryStore(db).Enqueue(t.Context(), campaignID+1, messages); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
@@ -65,7 +68,7 @@ func TestQueueingTwiceChangesNothing(t *testing.T) {
 	}
 }
 
-// Later, approving a campaign and queueing its messages will share a transaction.
+// Approving a campaign and queueing its messages share a transaction.
 func TestQueueingIsUndoneWithItsTransaction(t *testing.T) {
 	db := testdb.New(t)
 	messages := smsTo(addUsers(t, db, 2))
@@ -542,6 +545,9 @@ func smsTo(users []int64) []delivery.NewMessage {
 
 func enqueue(t *testing.T, db *gorm.DB, messages []delivery.NewMessage) {
 	t.Helper()
+	if err := testdb.AddCampaign(db, campaignID); err != nil {
+		t.Fatal(err)
+	}
 	if err := NewDeliveryStore(db).Enqueue(t.Context(), campaignID, messages); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}

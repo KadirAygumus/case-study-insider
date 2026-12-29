@@ -395,3 +395,17 @@ The marketer can save the campaign on the screen as a draft, edit it and open it
 **The same checks as for Claude.** The marketer can change every part, so an edited campaign goes through the same guardrails as Claude's proposal. A saved campaign is checked again when it's read.
 
 **What we give up:** if a guardrail becomes stricter later, saved campaigns that break the new rule can't be opened anymore. Only the latest version of a draft is kept.
+
+## 25. Approving a campaign
+
+Approval finds the people, writes their messages, puts them in the queue and marks the campaign as approved. All of it is saved together or not at all.
+
+**The audience is decided when the campaign is approved.** People who match by then get a message, even if the preview was a bit different. The alternative was to save the list of people with the preview. But it would get old, and someone who bought in the meantime would still get "you forgot your cart".
+
+**Approving needs the version the marketer saw.** If the campaign was changed in another tab, approval is refused, so nobody approves a text they haven't seen.
+
+**A second click gets the same answer.** The first one locks the campaign, and the others wait for it. The alternative was an error for the second click, but a marketer whose connection dropped couldn't tell whether the approval worked.
+
+**With nobody to reach, approval is refused** and the campaign stays a draft that can still be edited.
+
+**What we give up:** the request waits until all messages are saved. For 3,319 people and 5,165 messages this took 0.1 seconds, but for millions it would need a background job.

@@ -50,6 +50,10 @@ func (f *fakeCampaigns) Get(_ context.Context, id int64) (campaign.Campaign, err
 	return f.answer(fmt.Sprintf("get %d", id), f.details)
 }
 
+func (f *fakeCampaigns) Approve(_ context.Context, id int64, version int) (campaign.Campaign, error) {
+	return f.answer(fmt.Sprintf("approve %d version %d", id, version), f.details)
+}
+
 func send(store campaign.Store, method, path, body string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	New(Parts{Campaigns: store}).ServeHTTP(rec, httptest.NewRequest(method, path, strings.NewReader(body)))
@@ -71,11 +75,14 @@ func TestDraftIsSavedEditedAndRead(t *testing.T) {
 
 func TestApprovedCampaignSaysSo(t *testing.T) {
 	at := time.Date(2026, 12, 29, 11, 0, 0, 0, time.UTC)
-	rec := send(&fakeCampaigns{approved: &at, details: checkedDetails(t)}, http.MethodGet, "/campaigns/12", "")
-	for _, want := range []string{`"status":"approved"`, `"approved_at":"2026-12-29T11:00:00Z"`} {
-		if !strings.Contains(rec.Body.String(), want) {
-			t.Errorf("body = %s, want %s in it", rec.Body, want)
-		}
+	store := &fakeCampaigns{approved: &at, details: checkedDetails(t)}
+	want := strings.NewReplacer(`"draft"`, `"approved"`, `"approved_at":null`, `"approved_at":"2026-12-29T11:00:00Z"`).Replace(savedDraft)
+
+	checkResponse(t, send(store, http.MethodPost, "/campaigns/12/approve", `{"version":3}`), http.StatusOK, want)
+	checkResponse(t, send(store, http.MethodGet, "/campaigns/12", ""), http.StatusOK, want)
+
+	if got := strings.Join(store.calls, ", "); got != "approve 12 version 3, get 12" {
+		t.Errorf("calls = %s", got)
 	}
 }
 
@@ -90,6 +97,8 @@ func TestBadDraftIsNotSaved(t *testing.T) {
 		{"edited text too long", http.MethodPut, "/campaigns/12", `{"version":1,` + long + `}`, http.StatusBadRequest, "sms has 161 characters"},
 		{"no rule", http.MethodPost, "/campaigns", `{"channels":"sms_only","sms":"Merhaba"}`, http.StatusBadRequest, "rule is missing"},
 		{"no version", http.MethodPut, "/campaigns/12", `{` + draftFields + `}`, http.StatusBadRequest, "version is missing"},
+		{"approval without a version", http.MethodPost, "/campaigns/12/approve", `{}`, http.StatusBadRequest, "version is missing"},
+		{"approval of no number", http.MethodPost, "/campaigns/abc/approve", `{"version":1}`, http.StatusNotFound, "campaign not found"},
 		{"unknown field", http.MethodPost, "/campaigns", `{"approved_at":"2026-12-29T10:00:00Z",` + draftFields + `}`, http.StatusBadRequest, "unknown field"},
 		{"not JSON", http.MethodPost, "/campaigns", `sms`, http.StatusBadRequest, "read request as JSON"},
 		{"too large", http.MethodPost, "/campaigns", strings.Repeat(" ", 65*1024), http.StatusRequestEntityTooLarge, "64 KB"},
@@ -118,12 +127,15 @@ func TestCampaignErrors(t *testing.T) {
 		{campaign.ErrNotFound, http.StatusNotFound, `{"error":"campaign not found"}`},
 		{campaign.ErrChanged, http.StatusConflict, `{"error":"the campaign was changed in the meantime"}`},
 		{campaign.ErrApproved, http.StatusConflict, `{"error":"the campaign is already approved"}`},
+		{campaign.ErrNobody, http.StatusUnprocessableEntity,
+			`{"error":"nobody can be reached: no one matches the audience and agreed to the channels"}`},
 		{errors.New("dial db:5432 as secret-user"), http.StatusInternalServerError, `{"error":"could not save or read the campaign"}`},
 	} {
 		store := &fakeCampaigns{err: fmt.Errorf("campaign 12: %w", tt.err)}
 		checkResponse(t, send(store, http.MethodPost, "/campaigns", `{`+draftFields+`}`), tt.status, tt.want)
 		checkResponse(t, send(store, http.MethodPut, "/campaigns/12", `{"version":1,`+draftFields+`}`), tt.status, tt.want)
 		checkResponse(t, send(store, http.MethodGet, "/campaigns/12", ""), tt.status, tt.want)
+		checkResponse(t, send(store, http.MethodPost, "/campaigns/12/approve", `{"version":1}`), tt.status, tt.want)
 	}
 }
 
