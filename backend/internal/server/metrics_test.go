@@ -17,6 +17,10 @@ func (f overviewFunc) Overview(ctx context.Context) ([]delivery.ChannelOverview,
 	return f(ctx)
 }
 
+func (f overviewFunc) Progress(context.Context, int64) ([]delivery.ChannelProgress, error) {
+	return nil, errors.New("not used here")
+}
+
 func getMetrics(store delivery.OverviewStore) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	New(Parts{Deliveries: store}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))

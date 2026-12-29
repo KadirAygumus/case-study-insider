@@ -411,3 +411,13 @@ Approval finds the people, writes their messages, puts them in the queue and mar
 **With nobody to reach, approval is refused** and the campaign stays a draft that can still be edited.
 
 **What we give up:** the request waits until all messages are saved. For 3,319 people and 5,165 messages this took 0.1 seconds, but for millions it would need a background job.
+
+## 26. The delivery status of a campaign
+
+`GET /campaigns/:id/delivery` counts the messages of one campaign for each channel and status, with the reasons for failed and skipped ones. The web page will ask for it about once a second until the campaign is finished.
+
+**Alternative:** an open connection that sends every change. It is a bit faster, but the API would have to notice what the workers change in the database, and connect again after a dropped connection. One request takes about 4 ms.
+
+**"May have arrived":** a failed message isn't always a message that nobody got. If a provider sends it and the connection drops, we never hear about it. So a message remembers when an attempt got no clear answer, or when a worker crashed during one. If it fails or is skipped in the end, the marketer sees that it may have arrived. The alternative was to look only at the last attempt, but then an unclear attempt before a clear rejection would be forgotten.
+
+**What we give up:** the number is careful. A clear "500" also counts, because we can't know what a provider did before that error.

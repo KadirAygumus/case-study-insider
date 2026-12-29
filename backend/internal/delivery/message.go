@@ -84,6 +84,8 @@ type Result struct {
 	RetryIn time.Duration
 	// Uncounted gives the attempt back, when it says nothing about the message.
 	Uncounted bool
+	// Unclear means that the provider may have sent the message, although we don't know.
+	Unclear bool
 }
 
 // Recipient is where a person can be reached right now, and on which channels they

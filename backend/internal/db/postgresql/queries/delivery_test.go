@@ -547,6 +547,95 @@ func TestOverview(t *testing.T) {
 	}
 }
 
+func TestProgressCountsOneCampaign(t *testing.T) {
+	db := testdb.New(t)
+	users := addUsers(t, db, 6)
+	messages := append(smsTo(users), delivery.NewMessage{UserID: users[0], Channel: delivery.Email, Subject: "Konu", Body: "Selam", SkipReason: "too long"})
+	enqueue(t, db, messages)
+	for _, r := range []delivery.Result{
+		{Status: delivery.Sent, Unclear: true}, // it arrived for sure, so it isn't counted
+		{Status: delivery.Failed, Reason: "bad number"},
+		{Status: delivery.Failed, Reason: "bad number"},
+		{Status: delivery.Failed, Reason: "gave up", Unclear: true},
+	} {
+		finish(t, db, claimOne(t, db), r)
+	}
+	claimOne(t, db)
+	if err := testdb.AddCampaign(db, campaignID+1); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewDeliveryStore(db).Enqueue(t.Context(), campaignID+1, messages); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewDeliveryStore(db).PauseChannel(t.Context(), delivery.SMS, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := NewDeliveryStore(db).Progress(t.Context(), campaignID)
+	if err != nil {
+		t.Fatalf("Progress() error = %v", err)
+	}
+	want := []delivery.ChannelProgress{
+		{
+			ChannelOverview: delivery.ChannelOverview{Channel: delivery.SMS, Paused: true, Messages: map[delivery.Status]int{
+				delivery.Queued: 1, delivery.Sending: 1, delivery.Sent: 1, delivery.Failed: 3,
+			}},
+			MayHaveArrived: 1,
+			Problems: []delivery.Problem{
+				{Status: delivery.Failed, Reason: "bad number", Messages: 2}, {Status: delivery.Failed, Reason: "gave up", Messages: 1},
+			},
+		},
+		{
+			ChannelOverview: delivery.ChannelOverview{Channel: delivery.Email, Messages: map[delivery.Status]int{delivery.Skipped: 1}},
+			Problems:        []delivery.Problem{{Status: delivery.Skipped, Reason: "too long", Messages: 1}},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Progress() =\n%+v, want\n%+v", got, want)
+	}
+}
+
+// An unclear attempt counts, even if a later one got a clear answer.
+func TestUnclearAttemptIsRemembered(t *testing.T) {
+	again := delivery.Result{Status: delivery.Queued, Reason: "no answer"}
+	unclear := again
+	unclear.Unclear = true
+	rejected := delivery.Result{Status: delivery.Failed, Reason: "bad number"}
+	withdrawn := delivery.Result{Status: delivery.Skipped, Reason: "consent was withdrawn"}
+
+	for _, tt := range []struct {
+		name    string
+		results []delivery.Result
+		crash   bool // the first worker never saves its result
+		want    int
+	}{
+		{"rejected at once", []delivery.Result{rejected}, false, 0},
+		{"clear answers only", []delivery.Result{again, rejected}, false, 0},
+		{"unclear, then rejected", []delivery.Result{unclear, again, rejected}, false, 1},
+		{"unclear, then skipped", []delivery.Result{unclear, withdrawn}, false, 1},
+		{"a worker crashed, then rejected", []delivery.Result{rejected}, true, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			db := testdb.New(t)
+			enqueue(t, db, smsTo(addUsers(t, db, 1)))
+			if tt.crash {
+				claimOne(t, db)
+				timePasses(t, db, 2*time.Minute)
+			}
+			for _, r := range tt.results {
+				finish(t, db, claimOne(t, db), r)
+			}
+			got, err := NewDeliveryStore(db).Progress(t.Context(), campaignID)
+			if err != nil || len(got) != 2 {
+				t.Fatalf("Progress() = %+v, %v, want two channels", got, err)
+			}
+			if got[0].MayHaveArrived != tt.want {
+				t.Errorf("%d may have arrived, want %d", got[0].MayHaveArrived, tt.want)
+			}
+		})
+	}
+}
+
 func addUsers(t *testing.T, db *gorm.DB, n int) []int64 {
 	t.Helper()
 	ids := make([]int64, n)

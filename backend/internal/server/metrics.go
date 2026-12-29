@@ -12,13 +12,14 @@ import (
 	"github.com/KadirAygumus/case-study-insider/backend/internal/delivery"
 )
 
-const metricsTimeout = 5 * time.Second
+// overviewTimeout is for reading the state of the queue.
+const overviewTimeout = 5 * time.Second
 
 // showMetrics writes the text format that Prometheus reads. The numbers come from the
 // database, because each worker only knows about its own messages.
 func showMetrics(store delivery.OverviewStore) echo.HandlerFunc {
 	return func(c *echo.Context) error {
-		ctx, cancel := context.WithTimeout(c.Request().Context(), metricsTimeout)
+		ctx, cancel := context.WithTimeout(c.Request().Context(), overviewTimeout)
 		defer cancel()
 		channels, err := store.Overview(ctx)
 		if err != nil {

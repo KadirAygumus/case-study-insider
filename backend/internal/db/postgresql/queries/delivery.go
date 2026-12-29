@@ -13,6 +13,10 @@ import (
 	"github.com/KadirAygumus/case-study-insider/backend/internal/delivery"
 )
 
+// maxProblems keeps the list short if a provider writes something different in every
+// reason.
+const maxProblems = 20
+
 // DeliveryStore is the message queue. It only uses PostgreSQL's clock, so workers
 // on machines with different clocks still agree on what is due.
 type DeliveryStore struct {
@@ -130,6 +134,8 @@ func (s *DeliveryStore) Claim(ctx context.Context, r delivery.ClaimRequest) ([]d
 			"claim":           claim,
 			"attempts":        gorm.Expr("attempts + 1"),
 			"next_attempt_at": fromNow(r.Lease),
+			// The worker that had it may have sent it before it crashed.
+			"unclear_attempt": gorm.Expr("unclear_attempt OR status = ?", delivery.Sending),
 		}).Error
 		if err != nil {
 			return err
@@ -180,6 +186,7 @@ func (s *DeliveryStore) Finish(ctx context.Context, m delivery.Message, r delive
 			"claim":           nil,
 			"attempts":        attempts,
 			"next_attempt_at": fromNow(r.RetryIn),
+			"unclear_attempt": gorm.Expr("unclear_attempt OR ?", r.Unclear),
 		})
 	if update.Error != nil {
 		return fmt.Errorf("save result of message %d: %w", m.ID, update.Error)
@@ -246,8 +253,51 @@ func (s *DeliveryStore) changeChannel(ctx context.Context, channel delivery.Chan
 
 // Overview only reads, so it never waits for the workers.
 func (s *DeliveryStore) Overview(ctx context.Context) ([]delivery.ChannelOverview, error) {
+	progress, err := s.countMessages(ctx, s.db.Model(&models.Message{}))
+	if err != nil {
+		return nil, err
+	}
+	overview := make([]delivery.ChannelOverview, len(progress))
+	for i, p := range progress {
+		overview[i] = p.ChannelOverview
+	}
+	return overview, nil
+}
+
+// Progress only reads, too. It can be asked for every second.
+func (s *DeliveryStore) Progress(ctx context.Context, campaignID int64) ([]delivery.ChannelProgress, error) {
+	progress, err := s.countMessages(ctx, s.db.Model(&models.Message{}).Where("campaign_id = ?", campaignID))
+	if err != nil {
+		return nil, err
+	}
+	var problems []struct {
+		Channel delivery.Channel
+		delivery.Problem
+	}
+	err = s.db.WithContext(ctx).Model(&models.Message{}).
+		Select("channel, status, reason, count(*) AS messages").
+		Where("campaign_id = ? AND status IN ?", campaignID, []delivery.Status{delivery.Failed, delivery.Skipped}).
+		Group("channel, status, reason").
+		Order("messages DESC, reason").
+		Limit(maxProblems).
+		Scan(&problems).Error
+	if err != nil {
+		return nil, fmt.Errorf("read problems of campaign %d: %w", campaignID, err)
+	}
+	for i := range progress {
+		for _, p := range problems {
+			if p.Channel == progress[i].Channel {
+				progress[i].Problems = append(progress[i].Problems, p.Problem)
+			}
+		}
+	}
+	return progress, nil
+}
+
+// countMessages returns every channel with its state, and counts the given messages.
+func (s *DeliveryStore) countMessages(ctx context.Context, messages *gorm.DB) ([]delivery.ChannelProgress, error) {
 	var channels []struct {
-		Name    string
+		Name    delivery.Channel
 		Paused  bool
 		Stopped bool
 	}
@@ -259,28 +309,33 @@ func (s *DeliveryStore) Overview(ctx context.Context) ([]delivery.ChannelOvervie
 		return nil, fmt.Errorf("read channels: %w", err)
 	}
 	var counts []struct {
-		Channel  string
+		Channel  delivery.Channel
 		Status   delivery.Status
 		Messages int
+		Unclear  int
 	}
-	err = s.db.WithContext(ctx).Model(&models.Message{}).
-		Select("channel, status, count(*) AS messages").
+	err = messages.WithContext(ctx).
+		Select("channel, status, count(*) AS messages, count(*) FILTER (WHERE unclear_attempt) AS unclear").
 		Group("channel, status").
 		Scan(&counts).Error
 	if err != nil {
 		return nil, fmt.Errorf("count messages: %w", err)
 	}
 
-	overview := make([]delivery.ChannelOverview, len(channels))
+	progress := make([]delivery.ChannelProgress, len(channels))
 	for i, c := range channels {
-		overview[i] = delivery.ChannelOverview{
-			Channel: delivery.Channel(c.Name), Paused: c.Paused, Stopped: c.Stopped, Messages: map[delivery.Status]int{},
+		progress[i].ChannelOverview = delivery.ChannelOverview{
+			Channel: c.Name, Paused: c.Paused, Stopped: c.Stopped, Messages: map[delivery.Status]int{},
 		}
 		for _, count := range counts {
-			if count.Channel == c.Name {
-				overview[i].Messages[count.Status] = count.Messages
+			if count.Channel != c.Name {
+				continue
+			}
+			progress[i].Messages[count.Status] = count.Messages
+			if count.Status == delivery.Failed || count.Status == delivery.Skipped {
+				progress[i].MayHaveArrived += count.Unclear
 			}
 		}
 	}
-	return overview, nil
+	return progress, nil
 }

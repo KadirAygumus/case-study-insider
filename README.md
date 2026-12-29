@@ -84,7 +84,13 @@ Approve version 2, the one you just edited. This puts the messages in the queue,
 curl http://localhost:8080/campaigns/1/approve -d '{"version": 2}'
 ```
 
-To see how many messages are waiting, sent or failed, and whether a channel is paused:
+See how far it is. `finished` is true when nothing is waiting anymore. `may_have_arrived` counts failed or skipped messages that the provider may have sent anyway, because at least one attempt got no clear answer:
+
+```bash
+curl http://localhost:8080/campaigns/1/delivery
+```
+
+To see the same numbers for all campaigns together, and whether a channel is paused:
 
 ```bash
 curl http://localhost:8080/metrics
@@ -156,7 +162,7 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 ## Known limitations
 
-- There is no web UI yet, so everything goes through the API. A campaign doesn't show how many of its messages were sent, only `/metrics` does, for all campaigns together.
+- There is no web UI yet, so everything goes through the API.
 - The queue is first come, first served. A small campaign that is approved after a large one waits for it.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
 - The automated tests use a fake Claude API. The real Claude got the 12 example requests right in both runs so far, but it can answer differently each time. The checks can't judge the tone, and they only find invented promises that have a number, a link or a common phrase about time.

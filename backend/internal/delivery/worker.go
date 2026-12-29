@@ -167,9 +167,9 @@ func (w *Worker) attempt(ctx context.Context, m Message) Result {
 		return Result{Status: Queued, Reason: answer.Reason, RetryIn: unreachableWait, Uncounted: true}
 	}
 	if m.Attempt >= maxAttempts {
-		return Result{Status: Failed, Reason: fmt.Sprintf("gave up after %d attempts: %s", maxAttempts, answer.Reason)}
+		return Result{Status: Failed, Reason: fmt.Sprintf("gave up after %d attempts: %s", maxAttempts, answer.Reason), Unclear: true}
 	}
-	return Result{Status: Queued, Reason: answer.Reason, RetryIn: waitBefore(m.Attempt + 1)}
+	return Result{Status: Queued, Reason: answer.Reason, RetryIn: waitBefore(m.Attempt + 1), Unclear: true}
 }
 
 // prepare returns where the message goes, or a problem if it may not be sent now.

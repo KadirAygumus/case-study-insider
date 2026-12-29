@@ -27,8 +27,8 @@ func TestAnswerDecidesWhatHappens(t *testing.T) {
 	}{
 		{"accepted", 1, Answer{Kind: Accepted}, Result{Status: Sent}},
 		{"rejected", 1, Answer{Kind: Rejected, Reason: "bad number"}, Result{Status: Failed, Reason: "bad number"}},
-		{"unclear", 5, Answer{Kind: Unclear, Reason: "no answer"}, Result{Status: Queued, Reason: "no answer"}},
-		{"unclear at the last attempt", 6, Answer{Kind: Unclear, Reason: "no answer"}, Result{Status: Failed, Reason: "gave up after 6 attempts: no answer"}},
+		{"unclear", 5, Answer{Kind: Unclear, Reason: "no answer"}, Result{Status: Queued, Reason: "no answer", Unclear: true}},
+		{"unclear at the last attempt", 6, Answer{Kind: Unclear, Reason: "no answer"}, Result{Status: Failed, Reason: "gave up after 6 attempts: no answer", Unclear: true}},
 		{"too many, even at the last attempt", 6, Answer{Kind: TooMany, Reason: "429", RetryAfter: 7 * time.Second}, Result{Status: Queued, Reason: "429", RetryIn: 7 * time.Second, Uncounted: true}},
 		{"unreachable, even at the last attempt", 6, Answer{Kind: Unreachable, Reason: "down"}, Result{Status: Queued, Reason: "down", RetryIn: unreachableWait, Uncounted: true}},
 	}
