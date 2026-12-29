@@ -1,7 +1,10 @@
 package postgresql
 
 import (
+	"bytes"
+	"log"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -44,5 +47,33 @@ func TestOpenSucceedsWhenPostgresIsDown(t *testing.T) {
 
 	if err := sqlDB.PingContext(t.Context()); err == nil {
 		t.Error("PingContext() error = nil, want a connection error")
+	}
+}
+
+// Messages, names and phone numbers are values in our queries.
+func TestLoggedQueryHasNoValues(t *testing.T) {
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	defer log.SetOutput(os.Stderr)
+
+	db, err := Open(os.Getenv("TEST_DATABASE_URL"))
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+
+	for query, reason := range map[string]string{
+		"SELECT ?::text FROM missing_table": "missing_table", // fails
+		"SELECT ?::text, pg_sleep(0.3)":     "SLOW SQL",
+	} {
+		logged.Reset()
+		db.Exec(query, "Merhaba Ayşe")
+		if got := logged.String(); !strings.Contains(got, reason) || strings.Contains(got, "Ayşe") {
+			t.Errorf("logged %q, want %q without the value", got, reason)
+		}
 	}
 }
