@@ -41,10 +41,12 @@ func (r Rule) Conditions() []Condition {
 	return clone(r.conditions)
 }
 
+// clone also turns missing Values into an empty list, so that they are never null in
+// JSON.
 func clone(conditions []Condition) []Condition {
 	copied := slices.Clone(conditions)
 	for i := range copied {
-		copied[i].Values = slices.Clone(copied[i].Values)
+		copied[i].Values = append([]string{}, copied[i].Values...)
 	}
 	return copied
 }

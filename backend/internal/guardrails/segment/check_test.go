@@ -20,8 +20,8 @@ func TestParseRuleReadsEveryCondition(t *testing.T) {
 
 	want := []Condition{
 		{Field: City, Op: In, Values: []string{"İstanbul"}},
-		{Field: CartAdd, Op: WithinDays, Days: 30},
-		{Field: Purchase, Op: NotWithinDays, Days: 30},
+		{Field: CartAdd, Op: WithinDays, Values: []string{}, Days: 30},
+		{Field: Purchase, Op: NotWithinDays, Values: []string{}, Days: 30},
 	}
 	if got := rule.Conditions(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Conditions() = %+v, want %+v", got, want)
@@ -159,5 +159,18 @@ func TestChangingTheInputCannotChangeACheckedRule(t *testing.T) {
 	got := rule.Conditions()
 	if len(got) != 1 || got[0].Op != In || got[0].Values[0] != "Bursa" {
 		t.Errorf("Conditions() = %+v, want Bursa", got)
+	}
+}
+
+// The web page gets these conditions as JSON, and null isn't a list.
+func TestConditionWithoutValuesHasAnEmptyList(t *testing.T) {
+	for _, values := range []string{``, `, "values": null`, `, "values": []`} {
+		rule, err := ParseRule([]byte(`{"conditions": [{"field": "cart_add", "op": "within_days", "days": 30` + values + `}]}`))
+		if err != nil {
+			t.Fatalf("ParseRule() error = %v", err)
+		}
+		if got := rule.Conditions()[0].Values; got == nil || len(got) != 0 {
+			t.Errorf("with %q: Values = %#v, want an empty list", values, got)
+		}
 	}
 }
