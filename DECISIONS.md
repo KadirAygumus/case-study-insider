@@ -329,6 +329,8 @@ The marketer writes "make it shorter" or "add Ankara too" in the same place as t
 
 **95 per second by default, not 100.** The provider counts when messages arrive, and small delays push some of them closer together. We measured 1,000 SMS and 1,000 emails with two workers. At exactly 100 per second it took 20 seconds, because 18 answers were a 429 and each one paused the channel. With a 5% longer gap there were none, and it took 10.5 seconds.
 
+**First come, first served:** workers take the message that was queued first, also when it is tried again. The alternative was going by the time of the next attempt, which is how it was first built. But then a pause or an error put a campaign behind every newer one. While a message waits for its next attempt, the others go ahead. What we give up: a small campaign waits for a large one that was approved before it.
+
 **What happens when something goes wrong**
 
 | Problem | What we do |

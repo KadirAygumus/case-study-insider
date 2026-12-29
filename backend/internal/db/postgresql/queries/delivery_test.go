@@ -84,6 +84,31 @@ func TestQueueingIsUndoneWithItsTransaction(t *testing.T) {
 	}
 }
 
+// Otherwise a pause or an error would put a campaign behind all newer ones.
+func TestMessageThatIsTriedAgainGoesBeforeNewerCampaigns(t *testing.T) {
+	db := testdb.New(t)
+	users := addUsers(t, db, 2)
+	enqueue(t, db, smsTo(users))
+	first := claimOne(t, db)
+	if err := testdb.AddCampaign(db, campaignID+1); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewDeliveryStore(db).Enqueue(t.Context(), campaignID+1, smsTo(users)); err != nil {
+		t.Fatal(err)
+	}
+	finish(t, db, first, delivery.Result{Status: delivery.Queued, Reason: "status 500"})
+
+	again := claimOne(t, db)
+	if again.ID != first.ID {
+		t.Fatalf("claimed message %d, want %d, which is older", again.ID, first.ID)
+	}
+	// While it waits for its next attempt, the others don't wait for it.
+	finish(t, db, again, delivery.Result{Status: delivery.Queued, Reason: "status 500", RetryIn: time.Hour})
+	if next := claimOne(t, db); next.ID == first.ID || next.UserID != users[1] {
+		t.Errorf("claimed %+v, want the second message of the first campaign", next)
+	}
+}
+
 func TestClaimTakesOnlyItsChannelAndLimit(t *testing.T) {
 	db := testdb.New(t)
 	users := addUsers(t, db, 3)

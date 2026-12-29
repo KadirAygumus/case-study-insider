@@ -105,14 +105,15 @@ func (s *DeliveryStore) Claim(ctx context.Context, r delivery.ClaimRequest) ([]d
 		}
 		first = here.Add(start.Sub(now))
 
-		// 3. Find the next messages. SKIP LOCKED passes over those whose result is
-		// being saved right now. A message that is still "sending" when it is due
+		// 3. Find the next messages, oldest first, so that one that is tried again
+		// doesn't go behind newer campaigns. SKIP LOCKED passes over those whose result
+		// is being saved right now. A message that is still "sending" when it is due
 		// belongs to a worker that crashed or is too slow.
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
 			Where("channel = ?", r.Channel).
 			Where("status IN ?", []delivery.Status{delivery.Queued, delivery.Sending}).
 			Where("next_attempt_at <= now()").
-			Order("next_attempt_at, id").
+			Order("created_at, id").
 			Limit(limit).
 			Find(&rows).Error
 		if err != nil || len(rows) == 0 {
