@@ -48,13 +48,14 @@ type NewMessage struct {
 // Message is one that a worker has taken from the queue. ID stays the same for
 // every attempt.
 type Message struct {
-	ID      int64
-	UserID  int64
-	Channel Channel
-	Subject string
-	Body    string
-	Attempt int    // 1 for the first attempt
-	Claim   string // proves that this worker still has the message
+	ID       int64
+	UserID   int64
+	Channel  Channel
+	Subject  string
+	Body     string
+	Attempt  int       // 1 for the first attempt
+	QueuedAt time.Time // when the campaign was approved
+	Claim    string    // proves that this worker still has the message
 }
 
 // Result is what happened to a message. Queued means trying again after RetryIn.
@@ -62,6 +63,17 @@ type Result struct {
 	Status  Status
 	Reason  string
 	RetryIn time.Duration
+	// Uncounted gives the attempt back, when it says nothing about the message.
+	Uncounted bool
+}
+
+// Recipient is where a person can be reached right now, and on which channels they
+// still want that.
+type Recipient struct {
+	Phone      string
+	Email      string
+	SMSOptIn   bool
+	EmailOptIn bool
 }
 
 // ErrClaimLost means that the worker no longer has the message, because it took

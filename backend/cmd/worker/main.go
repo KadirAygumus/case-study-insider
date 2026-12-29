@@ -1,0 +1,57 @@
+// Command worker sends the messages in the queue to the SMS and email provider.
+package main
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/KadirAygumus/case-study-insider/backend/internal/config"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/queries"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/delivery"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/provider"
+)
+
+// PostgreSQL allows 100 connections by default, and the other programs need some.
+const maxConnections = 20
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error("worker stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	databaseURL, err := config.DatabaseURL()
+	if err != nil {
+		return err
+	}
+	providerURL, err := config.ProviderURL()
+	if err != nil {
+		return err
+	}
+
+	db, err := postgresql.Open(databaseURL)
+	if err != nil {
+		return err
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		return err
+	}
+	defer sqlDB.Close()
+	sqlDB.SetMaxOpenConns(maxConnections)
+	sqlDB.SetMaxIdleConns(maxConnections)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	slog.Info("worker started", "provider", providerURL)
+	delivery.NewWorker(queries.NewDeliveryStore(db), provider.New(providerURL)).Run(ctx)
+	slog.Info("worker stopped")
+	return nil
+}

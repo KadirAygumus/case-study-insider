@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"strconv"
@@ -88,7 +89,10 @@ func (c *Client) Send(ctx context.Context, o delivery.Outgoing) delivery.Answer 
 	switch resp.StatusCode {
 	case http.StatusAccepted:
 		return delivery.Answer{Kind: delivery.Accepted}
-	case http.StatusBadRequest, http.StatusUnprocessableEntity:
+	case http.StatusUnprocessableEntity:
+		slog.Error("a key was used for two different messages, which is a bug on our side", "key", o.Key)
+		return delivery.Answer{Kind: delivery.Rejected, Reason: reason(resp.StatusCode, text)}
+	case http.StatusBadRequest:
 		return delivery.Answer{Kind: delivery.Rejected, Reason: reason(resp.StatusCode, text)}
 	case http.StatusTooManyRequests:
 		return delivery.Answer{

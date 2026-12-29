@@ -19,6 +19,8 @@ type DeliveryStore struct {
 	db *gorm.DB
 }
 
+var _ delivery.Store = (*DeliveryStore)(nil)
+
 func NewDeliveryStore(db *gorm.DB) *DeliveryStore {
 	return &DeliveryStore{db: db}
 }
@@ -99,13 +101,14 @@ func (s *DeliveryStore) Claim(ctx context.Context, channel delivery.Channel, lim
 	messages := make([]delivery.Message, len(rows))
 	for i, row := range rows {
 		messages[i] = delivery.Message{
-			ID:      row.ID,
-			UserID:  row.UserID,
-			Channel: delivery.Channel(row.Channel),
-			Subject: row.Subject,
-			Body:    row.Body,
-			Attempt: row.Attempts + 1,
-			Claim:   claim,
+			ID:       row.ID,
+			UserID:   row.UserID,
+			Channel:  delivery.Channel(row.Channel),
+			Subject:  row.Subject,
+			Body:     row.Body,
+			Attempt:  row.Attempts + 1,
+			Claim:    claim,
+			QueuedAt: row.CreatedAt,
 		}
 	}
 	return messages, nil
@@ -114,12 +117,17 @@ func (s *DeliveryStore) Claim(ctx context.Context, channel delivery.Channel, lim
 // Finish saves what happened to a message. It returns delivery.ErrClaimLost, and
 // saves nothing, if the worker no longer has the message.
 func (s *DeliveryStore) Finish(ctx context.Context, m delivery.Message, r delivery.Result) error {
+	attempts := gorm.Expr("attempts")
+	if r.Uncounted {
+		attempts = gorm.Expr("attempts - 1")
+	}
 	update := s.db.WithContext(ctx).Model(&models.Message{}).
 		Where("id = ? AND claim = ?", m.ID, m.Claim).
 		Updates(map[string]any{
 			"status":          r.Status,
 			"reason":          r.Reason,
 			"claim":           nil,
+			"attempts":        attempts,
 			"next_attempt_at": fromNow(r.RetryIn),
 		})
 	if update.Error != nil {
@@ -134,4 +142,18 @@ func (s *DeliveryStore) Finish(ctx context.Context, m delivery.Message, r delive
 // fromNow is a moment on PostgreSQL's clock.
 func fromNow(d time.Duration) clause.Expr {
 	return gorm.Expr("now() + make_interval(secs => ?)", d.Seconds())
+}
+
+// Recipient only reads users, which belongs to another module.
+func (s *DeliveryStore) Recipient(ctx context.Context, userID int64) (delivery.Recipient, error) {
+	var user models.User
+	if err := s.db.WithContext(ctx).Take(&user, userID).Error; err != nil {
+		return delivery.Recipient{}, fmt.Errorf("find recipient: %w", err)
+	}
+	return delivery.Recipient{
+		Phone:      user.Phone,
+		Email:      user.Email,
+		SMSOptIn:   user.SMSOptIn,
+		EmailOptIn: user.EmailOptIn,
+	}, nil
 }

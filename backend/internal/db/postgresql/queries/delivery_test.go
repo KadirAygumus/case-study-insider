@@ -242,6 +242,50 @@ func TestRetryWaits(t *testing.T) {
 	}
 }
 
+// A 429 says nothing about the message, so it keeps its six attempts.
+func TestUncountedAttemptIsGivenBack(t *testing.T) {
+	db := testdb.New(t)
+	enqueue(t, db, smsTo(addUsers(t, db, 1)))
+	finish(t, db, claimOne(t, db), delivery.Result{Status: delivery.Queued, Reason: "429", Uncounted: true})
+	if got := claimOne(t, db); got.Attempt != 1 {
+		t.Errorf("attempt = %d, want 1 again", got.Attempt)
+	}
+}
+
+func TestClaimSaysWhenTheMessageWasQueued(t *testing.T) {
+	db := testdb.New(t)
+	enqueue(t, db, smsTo(addUsers(t, db, 1)))
+	if err := db.Exec("UPDATE messages SET created_at = created_at - interval '3 hours'").Error; err != nil {
+		t.Fatal(err)
+	}
+	if got := time.Since(claimOne(t, db).QueuedAt); got < 179*time.Minute || got > 181*time.Minute {
+		t.Errorf("queued %v ago, want 3 hours", got)
+	}
+}
+
+func TestRecipientIsReadAgainEachTime(t *testing.T) {
+	db := testdb.New(t)
+	id := addUsers(t, db, 2)[1]
+	store := NewDeliveryStore(db)
+	for _, want := range []delivery.Recipient{
+		{Phone: "+999000000001", Email: "user1@example.com", SMSOptIn: true},
+		{Phone: "+999000000077", Email: "new@example.com", EmailOptIn: true},
+	} {
+		err := db.Exec("UPDATE users SET phone = ?, email = ?, sms_opt_in = ?, email_opt_in = ? WHERE id = ?",
+			want.Phone, want.Email, want.SMSOptIn, want.EmailOptIn, id).Error
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := store.Recipient(t.Context(), id); err != nil || got != want {
+			t.Errorf("Recipient() = %+v, %v, want %+v", got, err, want)
+		}
+	}
+	// Without an error, someone who is missing would look like someone without consent.
+	if got, err := store.Recipient(t.Context(), id+1); err == nil {
+		t.Errorf("Recipient() of nobody = %+v, want an error", got)
+	}
+}
+
 func addUsers(t *testing.T, db *gorm.DB, n int) []int64 {
 	t.Helper()
 	ids := make([]int64, n)

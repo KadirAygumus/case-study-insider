@@ -25,3 +25,18 @@ func TestHTTPAddr(t *testing.T) {
 		}
 	}
 }
+
+func TestProviderURL(t *testing.T) {
+	for given, valid := range map[string]bool{
+		"http://mock-provider:8081": true,
+		"https://sms.example.com":   true,
+		"":                          false,
+		"mock-provider:8081":        false,
+		"http://":                   false,
+	} {
+		t.Setenv("PROVIDER_URL", given)
+		if got, err := ProviderURL(); (err == nil) != valid || (valid && got != given) {
+			t.Errorf("ProviderURL() with %q = %q, %v", given, got, err)
+		}
+	}
+}

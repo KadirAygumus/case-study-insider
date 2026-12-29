@@ -319,7 +319,7 @@ The marketer writes "make it shorter" or "add Ankara too" in the same place as t
 
 ## 21. Sending the messages
 
-`messages` has one row for each person and channel. It is both the queue and the record of what happened. The table, the queue and the mock provider (decision 22) exist. The workers and the rate limit are the next steps.
+`messages` has one row for each person and channel. It is both the queue and the record of what happened. The table, the queue, the mock provider (decision 22) and the worker exist. The rate limit and pausing a whole channel are the next steps, so for now a 429 or an unreachable provider only holds back that one message.
 
 **The rate limit:** the database gives each message a sending time, 10 ms apart for each channel, and workers reserve 10 at once.
 
@@ -329,7 +329,7 @@ The marketer writes "make it shorter" or "add Ankara too" in the same place as t
 
 | Problem | What we do |
 | --- | --- |
-| Temporary error, such as a 5xx or a timeout | Up to 6 attempts, with longer and longer waits |
+| Temporary error, such as a 5xx or a timeout | Up to 6 attempts, waiting about 2, 4, 8, 16 and 32 seconds. Each wait varies by 20%, so that failed messages don't all come back at once |
 | Permanent error, such as an invalid number | No retry |
 | 429 | The whole channel waits as long as `Retry-After` says. This doesn't count as an attempt |
 | The provider can't be reached at all | The channel stops and tries one message now and then. This doesn't count either, or a 10-minute outage would fail the whole campaign |
@@ -338,6 +338,8 @@ The marketer writes "make it shorter" or "add Ankara too" in the same place as t
 | A long name makes a text too long | Skipped with the reason. We don't cut a text that was approved |
 | A worker crashes | Another worker takes its messages when their time is up, about a minute |
 | A slow worker was replaced | Its result isn't saved, because it no longer has the message |
+| The database is down after sending | The worker tries to save the result 4 times. After that the message is sent again with the same key |
+| A worker is stopped | It takes no new messages and finishes those it is sending |
 | The provider restarts | It keeps the idempotency keys in its own table, so it still recognizes a repeat |
 
 **Reading the provider's answer**
