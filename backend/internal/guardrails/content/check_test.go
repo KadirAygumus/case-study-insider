@@ -94,3 +94,15 @@ func TestCheckNote(t *testing.T) {
 		}
 	}
 }
+
+// PostgreSQL can't store it.
+func TestZeroCharacterIsRefused(t *testing.T) {
+	for _, d := range []Draft{
+		{Channels: SMSOnly, SMS: "a\x00b"},
+		{Channels: EmailOnly, EmailSubject: "Konu", EmailBody: "a\x00b"},
+	} {
+		if _, err := New(d); err == nil {
+			t.Errorf("New(%+q) accepted a zero character", d)
+		}
+	}
+}

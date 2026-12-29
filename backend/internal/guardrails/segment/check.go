@@ -12,9 +12,27 @@ import (
 // maxDays keeps out numbers that can't come from a real request.
 const maxDays = 3650
 
-// ParseRule is the guardrail between untrusted JSON and the database. It returns
-// an error for anything it doesn't know, instead of skipping it and reaching the
-// wrong people.
+// NewRule is the guardrail in front of the database. It returns an error for
+// anything it doesn't know, instead of skipping it and reaching the wrong people.
+func NewRule(conditions []Condition) (Rule, error) {
+	// Without conditions the rule would match everyone.
+	if len(conditions) == 0 {
+		return Rule{}, errors.New("rule has no conditions")
+	}
+	for i, c := range conditions {
+		if err := c.check(); err != nil {
+			return Rule{}, fmt.Errorf("condition %d: %w", i+1, err)
+		}
+		repeats := func(other Condition) bool { return other.Field == c.Field && other.Op == c.Op }
+		if slices.ContainsFunc(conditions[:i], repeats) {
+			return Rule{}, fmt.Errorf("condition %d: repeats %s %s", i+1, c.Field, c.Op)
+		}
+	}
+	return Rule{conditions: clone(conditions)}, nil
+}
+
+// ParseRule reads a rule from untrusted JSON and checks it with NewRule. It refuses
+// fields it doesn't know.
 func ParseRule(data []byte) (Rule, error) {
 	var input struct {
 		Conditions []Condition `json:"conditions"`
@@ -29,20 +47,7 @@ func ParseRule(data []byte) (Rule, error) {
 		return Rule{}, errors.New("unexpected text after the rule")
 	}
 
-	// Without conditions the rule would match everyone.
-	if len(input.Conditions) == 0 {
-		return Rule{}, errors.New("rule has no conditions")
-	}
-	for i, c := range input.Conditions {
-		if err := c.check(); err != nil {
-			return Rule{}, fmt.Errorf("condition %d: %w", i+1, err)
-		}
-		repeats := func(other Condition) bool { return other.Field == c.Field && other.Op == c.Op }
-		if slices.ContainsFunc(input.Conditions[:i], repeats) {
-			return Rule{}, fmt.Errorf("condition %d: repeats %s %s", i+1, c.Field, c.Op)
-		}
-	}
-	return Rule{conditions: input.Conditions}, nil
+	return NewRule(input.Conditions)
 }
 
 func (c Condition) check() error {

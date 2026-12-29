@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +26,21 @@ func readBody(c *echo.Context, maxKB int64) (body []byte, status int, err error)
 		return nil, http.StatusBadRequest, errors.New("could not read the request")
 	}
 	return body, http.StatusOK, nil
+}
+
+// readJSON refuses fields it doesn't know, so that a typo isn't ignored. It returns
+// the status to answer with when reading fails.
+func readJSON(c *echo.Context, maxKB int64, into any) (status int, err error) {
+	body, status, err := readBody(c, maxKB)
+	if err != nil {
+		return status, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(into); err != nil {
+		return http.StatusBadRequest, fmt.Errorf("read request as JSON: %w", err)
+	}
+	return http.StatusOK, nil
 }
 
 func sendError(c *echo.Context, status int, message string) error {

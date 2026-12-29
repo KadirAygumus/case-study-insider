@@ -19,7 +19,7 @@ func (f overviewFunc) Overview(ctx context.Context) ([]delivery.ChannelOverview,
 
 func getMetrics(store delivery.OverviewStore) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	New(workingDB{}, nil, nil, store).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	New(Parts{Deliveries: store}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	return rec
 }
 

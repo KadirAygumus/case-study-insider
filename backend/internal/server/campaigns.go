@@ -1,8 +1,6 @@
 package server
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -13,8 +11,8 @@ import (
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
-// Room for the longest request with all its questions and answers.
-const maxComposeKB = 64
+// Room for the longest request with all its questions and answers, and for a long email.
+const maxCampaignKB = 64
 
 type composeRequest struct {
 	Request string            `json:"request"`
@@ -53,15 +51,9 @@ type ruleResponse struct {
 // can be a changed version of the campaign on their screen. It saves nothing.
 func composeCampaign(assistant *composer.Composer) echo.HandlerFunc {
 	return func(c *echo.Context) error {
-		body, status, err := readBody(c, maxComposeKB)
-		if err != nil {
-			return sendError(c, status, err.Error())
-		}
 		var request composeRequest
-		dec := json.NewDecoder(bytes.NewReader(body))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&request); err != nil {
-			return sendError(c, http.StatusBadRequest, "read request as JSON: "+err.Error())
+		if status, err := readJSON(c, maxCampaignKB, &request); err != nil {
+			return sendError(c, status, err.Error())
 		}
 
 		// This context is cancelled when the client leaves, which stops the work.

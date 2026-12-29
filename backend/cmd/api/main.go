@@ -63,7 +63,14 @@ func run() error {
 	llm := chooseLLM(llmSettings)
 	slog.Info("llm chosen", "llm", llm.Name())
 	assistant := composer.New(llm, people, composer.Limits{Counts: llmSettings.MaxCounts, Questions: llmSettings.MaxQuestions})
-	if err := start.Start(ctx, server.New(sqlDB, people, assistant, queries.NewDeliveryStore(db))); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	api := server.New(server.Parts{
+		DB:         sqlDB,
+		People:     people,
+		Assistant:  assistant,
+		Campaigns:  queries.NewCampaignStore(db),
+		Deliveries: queries.NewDeliveryStore(db),
+	})
+	if err := start.Start(ctx, api); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil

@@ -383,3 +383,15 @@ It is a separate program that the app only reaches over HTTP, as it would a real
 **They are in the text format of Prometheus,** because most monitoring tools can read it. It is simple enough to write without its library. The alternative was JSON, which would need a converter first.
 
 **What we give up:** every request counts all messages, which gets slow with millions of them.
+
+## 24. Saving campaigns
+
+The marketer can save the campaign on the screen as a draft, edit it and open it again. It stays a draft until someone approves it. After that it can't be edited, because it says what people were sent.
+
+**Alternative:** saving only on approval. That is simpler, but a refreshed page would lose the work, and a second click on "Approve" would look like a new campaign.
+
+**Every edit raises a version number.** An edit says which version it changes. If someone saved the campaign in another tab in the meantime, the edit is refused instead of overwriting theirs.
+
+**The same checks as for Claude.** The marketer can change every part, so an edited campaign goes through the same guardrails as Claude's proposal. A saved campaign is checked again when it's read.
+
+**What we give up:** if a guardrail becomes stricter later, saved campaigns that break the new rule can't be opened anymore. Only the latest version of a draft is kept.

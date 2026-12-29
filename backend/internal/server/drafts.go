@@ -1,0 +1,135 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/labstack/echo/v5"
+
+	"github.com/KadirAygumus/case-study-insider/backend/internal/campaign"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
+)
+
+type draftRequest struct {
+	Rule json.RawMessage `json:"rule"`
+	content.Draft
+}
+
+type editRequest struct {
+	// Version is the one that the marketer edited.
+	Version int `json:"version"`
+	draftRequest
+}
+
+type campaignResponse struct {
+	ID      int64        `json:"id"`
+	Version int          `json:"version"`
+	Status  string       `json:"status"`
+	Rule    ruleResponse `json:"rule"`
+	content.Draft
+	CreatedAt  time.Time  `json:"created_at"`
+	ApprovedAt *time.Time `json:"approved_at"`
+}
+
+func createCampaign(store campaign.Store) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		var request draftRequest
+		if status, err := readJSON(c, maxCampaignKB, &request); err != nil {
+			return sendError(c, status, err.Error())
+		}
+		details, err := campaign.Check(request.Rule, request.Draft)
+		if err != nil {
+			return sendError(c, http.StatusBadRequest, err.Error())
+		}
+		saved, err := store.Create(c.Request().Context(), details)
+		if err != nil {
+			return sendCampaignError(c, err)
+		}
+		return c.JSON(http.StatusCreated, newCampaignResponse(saved))
+	}
+}
+
+func updateCampaign(store campaign.Store) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		id, err := campaignID(c)
+		if err != nil {
+			return sendCampaignError(c, err)
+		}
+		var request editRequest
+		if status, err := readJSON(c, maxCampaignKB, &request); err != nil {
+			return sendError(c, status, err.Error())
+		}
+		if request.Version == 0 {
+			return sendError(c, http.StatusBadRequest, "version is missing")
+		}
+		details, err := campaign.Check(request.Rule, request.Draft)
+		if err != nil {
+			return sendError(c, http.StatusBadRequest, err.Error())
+		}
+		saved, err := store.Update(c.Request().Context(), id, request.Version, details)
+		if err != nil {
+			return sendCampaignError(c, err)
+		}
+		return c.JSON(http.StatusOK, newCampaignResponse(saved))
+	}
+}
+
+func getCampaign(store campaign.Store) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		id, err := campaignID(c)
+		if err != nil {
+			return sendCampaignError(c, err)
+		}
+		saved, err := store.Get(c.Request().Context(), id)
+		if err != nil {
+			return sendCampaignError(c, err)
+		}
+		return c.JSON(http.StatusOK, newCampaignResponse(saved))
+	}
+}
+
+func campaignID(c *echo.Context) (int64, error) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		return 0, campaign.ErrNotFound
+	}
+	return id, nil
+}
+
+// sendCampaignError only logs an unexpected cause, because it can contain connection
+// details.
+func sendCampaignError(c *echo.Context, err error) error {
+	for known, status := range map[error]int{
+		campaign.ErrNotFound: http.StatusNotFound,
+		campaign.ErrChanged:  http.StatusConflict,
+		campaign.ErrApproved: http.StatusConflict,
+	} {
+		if errors.Is(err, known) {
+			return sendError(c, status, known.Error())
+		}
+	}
+	if c.Request().Context().Err() != nil {
+		return c.NoContent(statusClientClosedRequest)
+	}
+	c.Logger().Error("campaign request failed", "error", err)
+	return sendError(c, http.StatusInternalServerError, "could not save or read the campaign")
+}
+
+func newCampaignResponse(saved campaign.Campaign) campaignResponse {
+	status := "draft"
+	if saved.ApprovedAt != nil {
+		status = "approved"
+	}
+	return campaignResponse{
+		ID:         saved.ID,
+		Version:    saved.Version,
+		Status:     status,
+		Rule:       ruleResponse{saved.Rule.Conditions()},
+		Draft:      saved.Content.Draft(),
+		CreatedAt:  saved.CreatedAt,
+		ApprovedAt: saved.ApprovedAt,
+	}
+}

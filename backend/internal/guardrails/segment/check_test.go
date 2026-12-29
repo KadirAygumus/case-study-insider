@@ -133,3 +133,31 @@ func checkReason(t *testing.T, err error, reason string) {
 		t.Errorf("ParseRule() error = %v, want one that mentions %q", err, reason)
 	}
 }
+
+func TestNewRuleRunsTheSameChecks(t *testing.T) {
+	bursa := Condition{Field: City, Op: In, Values: []string{"Bursa"}}
+	for name, conditions := range map[string][]Condition{
+		"no conditions": nil,
+		"unknown city":  {{Field: City, Op: In, Values: []string{"Atlantis"}}},
+		"repeated":      {bursa, bursa},
+	} {
+		if rule, err := NewRule(conditions); err == nil {
+			t.Errorf("%s: NewRule() = %+v, want an error", name, rule)
+		}
+	}
+}
+
+func TestChangingTheInputCannotChangeACheckedRule(t *testing.T) {
+	conditions := []Condition{{Field: City, Op: In, Values: []string{"Bursa"}}}
+	rule, err := NewRule(conditions)
+	if err != nil {
+		t.Fatalf("NewRule() error = %v", err)
+	}
+	conditions[0].Values[0] = "Atlantis"
+	conditions[0].Op = WithinDays
+
+	got := rule.Conditions()
+	if len(got) != 1 || got[0].Op != In || got[0].Values[0] != "Bursa" {
+		t.Errorf("Conditions() = %+v, want Bursa", got)
+	}
+}

@@ -30,7 +30,7 @@ type Condition struct {
 }
 
 // Rule is a segment rule that passed the guardrail. Its field is private, so code
-// outside this folder can only get a rule with conditions from ParseRule.
+// outside this folder can only get a rule with conditions from NewRule or ParseRule.
 type Rule struct {
 	conditions []Condition
 }
@@ -38,9 +38,13 @@ type Rule struct {
 // Conditions returns the conditions. A person has to match all of them. It is a
 // copy, so changing it can't change a checked rule.
 func (r Rule) Conditions() []Condition {
-	conditions := slices.Clone(r.conditions)
-	for i := range conditions {
-		conditions[i].Values = slices.Clone(conditions[i].Values)
+	return clone(r.conditions)
+}
+
+func clone(conditions []Condition) []Condition {
+	copied := slices.Clone(conditions)
+	for i := range copied {
+		copied[i].Values = slices.Clone(copied[i].Values)
 	}
-	return conditions
+	return copied
 }

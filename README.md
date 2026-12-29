@@ -62,6 +62,22 @@ curl http://localhost:8081/messages -H 'Idempotency-Key: test-1' -d '{"channel":
 
 It returns `{"status":"accepted"}`. No real message is sent. Repeating it with the same key gives the same answer without sending again. About one in ten messages goes wrong on purpose, and `.env.example` has the settings for that.
 
+Save the campaign on your screen as a draft. The answer has its `id` and `version`:
+
+```bash
+curl http://localhost:8080/campaigns -d '{"rule": {"conditions": [{"field": "city", "op": "in", "values": ["İstanbul"]}, {"field": "cart_add", "op": "within_days", "days": 30}, {"field": "purchase", "op": "not_within_days", "days": 30}]}, "channels": "sms_only", "sms": "Merhaba {{first_name}}, sepetindekiler seni özledi!"}'
+```
+
+To edit it, send the whole campaign again with the version you edited. If someone else saved it in the meantime, the answer is an error and nothing changes. These commands use the first campaign:
+
+```bash
+curl -X PUT http://localhost:8080/campaigns/1 -d '{"version": 1, "rule": {"conditions": [{"field": "city", "op": "in", "values": ["İstanbul"]}, {"field": "cart_add", "op": "within_days", "days": 30}, {"field": "purchase", "op": "not_within_days", "days": 30}]}, "channels": "sms_only", "sms": "Merhaba {{first_name}}, %30 indirim seni bekliyor!"}'
+```
+
+```bash
+curl http://localhost:8080/campaigns/1
+```
+
 To see how many messages are waiting, sent or failed, and whether a channel is paused:
 
 ```bash
@@ -134,7 +150,7 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 ## Known limitations
 
-- The campaign flow isn't built yet: approval and the web UI are missing, so nothing puts messages in the queue.
+- The campaign flow isn't finished yet: drafts can be saved, but approval and the web UI are missing, so nothing puts messages in the queue.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
 - The automated tests use a fake Claude API. The real Claude got the 12 example requests right in both runs so far, but it can answer differently each time. The checks can't judge the tone, and they only find invented promises that have a number, a link or a common phrase about time.
 - The API has no login, so anyone who can reach it can count people and prepare campaigns.

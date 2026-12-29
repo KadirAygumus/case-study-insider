@@ -98,6 +98,10 @@ func checkText(name, text string, used bool, limit int) error {
 	if length := utf8.RuneCountInString(text); limit > 0 && length > limit {
 		err = fmt.Errorf("%s has %d characters, at most %d are allowed", name, length, limit)
 	}
+	// PostgreSQL can't store it.
+	if strings.ContainsRune(text, 0) {
+		err = errors.Join(err, fmt.Errorf("%s has a zero character", name))
+	}
 	for _, found := range variable.FindAllString(text, -1) {
 		if found != FirstNameVariable {
 			err = errors.Join(err, fmt.Errorf("%s has an unknown variable %s", name, found))
