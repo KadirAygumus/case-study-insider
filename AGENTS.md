@@ -6,7 +6,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Current state
 
-`backend/` has a Go API with `GET /health` and `POST /segments/preview`, which counts the people a segment rule matches, and `POST /campaigns/compose`, which turns the marketer's request into a question or a proposal, or changes the campaign that comes with it. It uses Claude when `ANTHROPIC_API_KEY` is set and `AI_ENABLED` isn't `false`, and otherwise a mock LLM that knows two requests and one change. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. A separate `mockprovider` program pretends to be the SMS and email company, and a `worker` program sends it the messages in the queue. The worker isn't part of `docker compose up` yet, because it has no rate limit. The backend uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which holds both the data and the queue, and Anthropic's Go library for Claude. Ask before adding other libraries.
+`backend/` has a Go API with `GET /health` and `POST /segments/preview`, which counts the people a segment rule matches, and `POST /campaigns/compose`, which turns the marketer's request into a question or a proposal, or changes the campaign that comes with it. It uses Claude when `ANTHROPIC_API_KEY` is set and `AI_ENABLED` isn't `false`, and otherwise a mock LLM that knows two requests and one change. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. A separate `mockprovider` program pretends to be the SMS and email company, and a `worker` program sends it the messages in the queue. The worker has a separate provider address for SMS and for email. The worker isn't part of `docker compose up` yet, because it has no rate limit. The backend uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which holds both the data and the queue, and Anthropic's Go library for Claude. Ask before adding other libraries.
 
 ## Commands
 
@@ -20,11 +20,11 @@ The backend is a modular monolith with four modules under `backend/internal/`: `
 
 - `db/postgresql`: the PostgreSQL connection, with `migrations/`, `models/` (one file for each table) and `queries/` (one file for each module). `providerstore/` belongs to the mock provider only. `testdb/` creates temporary databases for the tests.
 - `ai/claude` and `ai/mock`: the LLM clients. `cmd/api` picks one.
-- `provider`: the HTTP client for the SMS and email company. `cmd/worker` uses it.
+- `provider`: the HTTP client for our mock provider. `cmd/worker` picks a client for each channel, so another SMS or email company gets its own client there.
 
 `evals/` has the example requests in `cases.json` and the code that checks the answers. `cmd/eval` runs them.
 
-`config/` reads the settings, in a separate part for the database, the HTTP address, the provider's address and the LLM. A program loads only the parts it uses.
+`config/` reads the settings, in a separate part for the database, the HTTP address, the providers' addresses and the LLM. A program loads only the parts it uses.
 
 `health/` is the health check that every program with an HTTP API uses.
 

@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestDatabaseURL(t *testing.T) {
 	const url = "postgres://localhost/composer"
@@ -26,17 +29,31 @@ func TestHTTPAddr(t *testing.T) {
 	}
 }
 
-func TestProviderURL(t *testing.T) {
-	for given, valid := range map[string]bool{
-		"http://mock-provider:8081": true,
-		"https://sms.example.com":   true,
-		"":                          false,
-		"mock-provider:8081":        false,
-		"http://":                   false,
+func TestProviderURLs(t *testing.T) {
+	const other = "http://other.example.com"
+	for _, tt := range []struct {
+		setting, otherSetting string
+		read                  func() (string, error)
+	}{
+		{"SMS_PROVIDER_URL", "EMAIL_PROVIDER_URL", SMSProviderURL},
+		{"EMAIL_PROVIDER_URL", "SMS_PROVIDER_URL", EmailProviderURL},
 	} {
-		t.Setenv("PROVIDER_URL", given)
-		if got, err := ProviderURL(); (err == nil) != valid || (valid && got != given) {
-			t.Errorf("ProviderURL() with %q = %q, %v", given, got, err)
+		t.Setenv(tt.otherSetting, other)
+		for given, valid := range map[string]bool{
+			"http://mock-provider:8081": true,
+			"https://sms.example.com":   true,
+			"":                          false,
+			"mock-provider:8081":        false,
+			"http://":                   false,
+		} {
+			t.Setenv(tt.setting, given)
+			got, err := tt.read()
+			if (err == nil) != valid || (valid && got != given) {
+				t.Errorf("%s = %q gives %q, %v", tt.setting, given, got, err)
+			}
+			if err != nil && !strings.Contains(err.Error(), tt.setting) {
+				t.Errorf("the error %q doesn't name %s", err, tt.setting)
+			}
 		}
 	}
 }

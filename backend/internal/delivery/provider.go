@@ -5,11 +5,17 @@ import (
 	"time"
 )
 
-// Provider is the company that delivers SMS and email.
+// Provider is a company that delivers messages.
 type Provider interface {
 	// Send tries once. It never repeats a request by itself, because that would
 	// bypass the rate limit.
 	Send(ctx context.Context, o Outgoing) Answer
+}
+
+// Providers has the company for each channel. It can be the same one for both.
+type Providers struct {
+	SMS   Provider
+	Email Provider
 }
 
 // Outgoing is a message with the address it goes to.

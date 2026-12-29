@@ -53,10 +53,12 @@ func TestNobodyGetsAMessageTwice(t *testing.T) {
 	}))
 	defer server.Close()
 
+	company := provider.New(server.URL)
+	providers := delivery.Providers{SMS: company, Email: company}
 	ctx, stop := context.WithCancel(t.Context())
 	var workers sync.WaitGroup
 	for range 2 {
-		workers.Go(func() { delivery.NewWorker(store, provider.New(server.URL)).Run(ctx) })
+		workers.Go(func() { delivery.NewWorker(store, providers).Run(ctx) })
 	}
 	defer workers.Wait()
 	defer stop()

@@ -1,4 +1,4 @@
-// Command worker sends the messages in the queue to the SMS and email provider.
+// Command worker sends the messages in the queue to the SMS and email providers.
 package main
 
 import (
@@ -30,7 +30,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	providerURL, err := config.ProviderURL()
+	smsURL, err := config.SMSProviderURL()
+	if err != nil {
+		return err
+	}
+	emailURL, err := config.EmailProviderURL()
 	if err != nil {
 		return err
 	}
@@ -50,8 +54,11 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	slog.Info("worker started", "provider", providerURL)
-	delivery.NewWorker(queries.NewDeliveryStore(db), provider.New(providerURL)).Run(ctx)
+	// Another company needs its own client next to provider, and is chosen here.
+	providers := delivery.Providers{SMS: provider.New(smsURL), Email: provider.New(emailURL)}
+
+	slog.Info("worker started", "sms_provider", smsURL, "email_provider", emailURL)
+	delivery.NewWorker(queries.NewDeliveryStore(db), providers).Run(ctx)
 	slog.Info("worker stopped")
 	return nil
 }

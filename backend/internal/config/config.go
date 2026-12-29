@@ -27,12 +27,22 @@ func HTTPAddr() string {
 	return ":8080"
 }
 
-// ProviderURL is the address of the SMS and email company.
-func ProviderURL() (string, error) {
-	text := os.Getenv("PROVIDER_URL")
+// SMSProviderURL is the address of the company that delivers SMS.
+func SMSProviderURL() (string, error) {
+	return providerURL("SMS_PROVIDER_URL")
+}
+
+// EmailProviderURL is the address of the company that delivers email. It can be the
+// same one.
+func EmailProviderURL() (string, error) {
+	return providerURL("EMAIL_PROVIDER_URL")
+}
+
+func providerURL(setting string) (string, error) {
+	text := os.Getenv(setting)
 	address, err := url.Parse(text)
 	if err != nil || (address.Scheme != "http" && address.Scheme != "https") || address.Host == "" {
-		return "", fmt.Errorf("PROVIDER_URL must be an address such as http://mock-provider:8081, not %q", text)
+		return "", fmt.Errorf("%s must be an address such as http://mock-provider:8081, not %q", setting, text)
 	}
 	return text, nil
 }

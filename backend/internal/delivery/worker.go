@@ -42,12 +42,12 @@ const (
 
 // Worker sends the messages in the queue. Several can run at the same time.
 type Worker struct {
-	store    Store
-	provider Provider
+	store     Store
+	providers Providers
 }
 
-func NewWorker(store Store, provider Provider) *Worker {
-	return &Worker{store: store, provider: provider}
+func NewWorker(store Store, providers Providers) *Worker {
+	return &Worker{store: store, providers: providers}
 }
 
 // Run sends messages until ctx is cancelled. Then it takes no new ones, and returns
@@ -137,15 +137,15 @@ func (w *Worker) attempt(ctx context.Context, m Message) Result {
 		slog.Error("could not read consent", "message", m.ID, "error", err)
 		return Result{Status: Queued, Reason: "consent could not be read", RetryIn: databaseWait, Uncounted: true}
 	}
-	to, agreed := recipient.Phone, recipient.SMSOptIn
+	provider, to, agreed := w.providers.SMS, recipient.Phone, recipient.SMSOptIn
 	if m.Channel == Email {
-		to, agreed = recipient.Email, recipient.EmailOptIn
+		provider, to, agreed = w.providers.Email, recipient.Email, recipient.EmailOptIn
 	}
 	if !agreed {
 		return Result{Status: Skipped, Reason: "consent was withdrawn"}
 	}
 
-	answer := w.provider.Send(ctx, Outgoing{
+	answer := provider.Send(ctx, Outgoing{
 		// The same for every attempt, so that a repeat isn't sent again.
 		Key: fmt.Sprintf("message-%d", m.ID), Channel: m.Channel, To: to, Subject: m.Subject, Body: m.Body,
 	})

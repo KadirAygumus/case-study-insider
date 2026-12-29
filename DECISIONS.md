@@ -342,6 +342,10 @@ The marketer writes "make it shorter" or "add Ankara too" in the same place as t
 | A worker is stopped | It takes no new messages and finishes those it is sending |
 | The provider restarts | It keeps the idempotency keys in its own table, so it still recognizes a repeat |
 
+**A provider for each channel:** SMS and email each have their own provider, set with `SMS_PROVIDER_URL` and `EMAIL_PROVIDER_URL`. Many businesses use a different company for each, and this way one can be replaced or go down without affecting the other. Here both addresses are the same mock.
+
+**Alternative:** one provider for both channels, which is how the worker was first built. It needs one setting less, but it assumes that one company delivers both, and the case doesn't say that.
+
 **Reading the provider's answer**
 
 - Only a 202 counts as accepted, and only a 400 or 422 as rejected for good. Any other answer is tried again, so a wrong address in our settings doesn't fail a whole campaign at once.
