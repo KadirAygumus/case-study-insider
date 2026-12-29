@@ -78,6 +78,36 @@ services:
       timeout: 3s
       retries: 10
 
+  # Sends the messages in the queue. All copies share one speed limit for each channel,
+  # and if one crashes, the others take over its messages.
+  worker:
+    build: ./backend
+    command: ["worker"]
+    deploy:
+      replicas: 2
+    # Enough to finish the messages that are being sent, even with a slow provider.
+    stop_grace_period: 30s
+    environment:
+      DATABASE_URL: postgres://composer:composer@db:5432/composer?sslmode=disable
+      # The mock is the company for both channels.
+      SMS_PROVIDER_URL: http://mock-provider:8081
+      EMAIL_PROVIDER_URL: http://mock-provider:8081
+      # Optional settings from .env. See .env.example for what they do.
+      SMS_PER_SECOND: ${SMS_PER_SECOND:-}
+      EMAIL_PER_SECOND: ${EMAIL_PER_SECOND:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
+      mock-provider:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   # Only for make eval. docker compose up doesn't start it. It gets the same
   # settings as the API, but never connects to the database.
   eval:

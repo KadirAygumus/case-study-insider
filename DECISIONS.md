@@ -344,6 +344,7 @@ The marketer writes "make it shorter" or "add Ankara too" in the same place as t
 | A slow worker was replaced | Its result isn't saved, because it no longer has the message |
 | The database is down after sending | The worker tries to save the result 4 times. After that the message is sent again with the same key |
 | A worker is stopped | It takes no new messages, finishes those it is sending and gives back those that wait for their sending time |
+| The database hangs | Every call from the worker ends after 2 seconds and is tried again later |
 | The provider restarts | It keeps the idempotency keys in its own table, so it still recognizes a repeat |
 
 **A provider for each channel:** SMS and email each have their own provider, set with `SMS_PROVIDER_URL` and `EMAIL_PROVIDER_URL`. Many businesses use a different company for each, and this way one can be replaced or go down without affecting the other. Here both addresses are the same mock.
@@ -372,3 +373,13 @@ It is a separate program that the app only reaches over HTTP, as it would a real
 **Tests choose the next fault in code.** The alternative was special phone numbers that always fail, like Stripe's test cards. Those also work by hand, but the fake users would need such numbers.
 
 **What we give up:** it counts its limit of 100 a second in memory, so only one copy can run.
+
+## 23. Metrics
+
+`GET /metrics` on the API shows the messages for each channel and status, and whether a channel is paused or stopped.
+
+**The numbers come from the database.** The alternative was counting in each worker. But a worker only knows what it sent itself, and starts at 0 again after a restart.
+
+**They are in the text format of Prometheus,** because most monitoring tools can read it. It is simple enough to write without its library. The alternative was JSON, which would need a converter first.
+
+**What we give up:** every request counts all messages, which gets slow with millions of them.

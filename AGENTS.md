@@ -6,11 +6,11 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Current state
 
-`backend/` has a Go API with `GET /health` and `POST /segments/preview`, which counts the people a segment rule matches, and `POST /campaigns/compose`, which turns the marketer's request into a question or a proposal, or changes the campaign that comes with it. It uses Claude when `ANTHROPIC_API_KEY` is set and `AI_ENABLED` isn't `false`, and otherwise a mock LLM that knows two requests and one change. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. A separate `mockprovider` program pretends to be the SMS and email company, and a `worker` program sends it the messages in the queue. The worker has a separate provider address for SMS and for email. All workers together stay under a speed limit for each channel. The worker isn't part of `docker compose up` yet. The backend uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which holds both the data and the queue, and Anthropic's Go library for Claude. Ask before adding other libraries.
+`backend/` has a Go API with `GET /health`, `GET /metrics` for the state of the queue and the channels, and `POST /segments/preview`, which counts the people a segment rule matches, and `POST /campaigns/compose`, which turns the marketer's request into a question or a proposal, or changes the campaign that comes with it. It uses Claude when `ANTHROPIC_API_KEY` is set and `AI_ENABLED` isn't `false`, and otherwise a mock LLM that knows two requests and one change. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. A separate `mockprovider` program pretends to be the SMS and email company, and a `worker` program sends it the messages in the queue. The worker has a separate provider address for SMS and for email. All workers together stay under a speed limit for each channel. `docker compose up` runs two copies of the worker. The backend uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which holds both the data and the queue, and Anthropic's Go library for Claude. Ask before adding other libraries.
 
 ## Commands
 
-- `docker compose up --build`: start PostgreSQL, run `setup`, and start the API on http://localhost:8080 and the mock provider on http://localhost:8081. No `.env` file is needed. `.env.example` lists the optional settings.
+- `docker compose up --build`: start PostgreSQL, run `setup`, and start the API on http://localhost:8080, the mock provider on http://localhost:8081 and two workers. No `.env` file is needed. `.env.example` lists the optional settings.
 - `make test`: run all backend tests in Docker against a temporary PostgreSQL. It doesn't touch the development database.
 - `make eval`: ask the real Claude the example requests and report how many answers are right. It costs money, so ask the project owner before every run.
 
@@ -26,7 +26,7 @@ The backend is a modular monolith with four modules under `backend/internal/`: `
 
 `config/` reads the settings, in a separate part for the database, the HTTP address, the providers' addresses, the speed of each channel and the LLM. A program loads only the parts it uses.
 
-`health/` is the health check that every program with an HTTP API uses.
+`health/` is the health check of every program that keeps running. The worker serves nothing else over HTTP.
 
 `fakeusers/` makes up the people that `setup` adds.
 

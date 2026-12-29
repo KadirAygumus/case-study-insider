@@ -4,7 +4,7 @@ Case study: AI Native - Software Engineer.
 
 A tool that turns a marketer's plain-language request into an SMS and email campaign. Claude proposes the audience and the messages, a person approves them, and a queue sends them to a mock provider. See [docs/PROJECT.md](docs/PROJECT.md) for the full requirements.
 
-**Status:** in progress. Only the foundation exists so far: a Go API that counts the people a segment rule matches and proposes a campaign with Claude or a mock LLM, PostgreSQL with 5,000 fake users, a message queue, a worker that sends from it, a mock SMS and email provider, and the test setup.
+**Status:** in progress. Only the foundation exists so far: a Go API that counts the people a segment rule matches and proposes a campaign with Claude or a mock LLM, PostgreSQL with 5,000 fake users, a message queue, two workers that send from it, a mock SMS and email provider, and the test setup.
 
 ## Run it
 
@@ -54,13 +54,21 @@ curl http://localhost:8080/campaigns/compose -d '{"request": "Daha kısa yap", "
 
 "Daha kısa yap" is the only change the mock knows. Claude understands others too, such as "Ankara'yı da ekle".
 
-The mock SMS and email provider runs on port 8081. `docker compose up` doesn't start the worker that uses it yet, but you can send it a message yourself:
+The mock SMS and email provider runs on port 8081. The workers use it, and you can send it a message yourself:
 
 ```bash
 curl http://localhost:8081/messages -H 'Idempotency-Key: test-1' -d '{"channel": "sms", "to": "+999000000001", "body": "Merhaba Ayşe"}'
 ```
 
 It returns `{"status":"accepted"}`. No real message is sent. Repeating it with the same key gives the same answer without sending again. About one in ten messages goes wrong on purpose, and `.env.example` has the settings for that.
+
+To see how many messages are waiting, sent or failed, and whether a channel is paused:
+
+```bash
+curl http://localhost:8080/metrics
+```
+
+It uses the text format of Prometheus. All numbers are 0 for now, because nothing puts messages in the queue yet.
 
 ## Use the real Claude
 
@@ -118,6 +126,7 @@ Claude Opus 5.6 got 12 of 12 right in both runs so far, for about $0.21 each. Se
 | --- | --- |
 | `api` | Go HTTP API in `backend/`, built with Echo and GORM |
 | `setup` | Runs once before the API: creates the tables and adds the fake users |
+| `worker` | Sends the messages in the queue. Two copies run, and share one speed limit for each channel |
 | `mock-provider` | Pretends to be the SMS and email company, including its errors, delays and rate limit |
 | `db` | PostgreSQL. It holds the data, the message queue and what the mock provider has sent |
 
@@ -125,12 +134,13 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 ## Known limitations
 
-- The campaign flow isn't built yet: approval and the web UI are missing, so nothing puts messages in the queue, and `docker compose up` doesn't start the worker yet.
+- The campaign flow isn't built yet: approval and the web UI are missing, so nothing puts messages in the queue.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
 - The automated tests use a fake Claude API. The real Claude got the 12 example requests right in both runs so far, but it can answer differently each time. The checks can't judge the tone, and they only find invented promises that have a number, a link or a common phrase about time.
 - The API has no login, so anyone who can reach it can count people and prepare campaigns.
 - If someone withdraws their consent in the milliseconds between our last check and the sending, they still get the message.
 - Nobody gets a message twice, because the mock provider recognizes a repeated key. With a real provider that has no such keys, a dropped connection would leave a choice between sending twice and not sending at all.
+- With letters such as ş, ğ and ı, a single SMS holds only 70 characters. Our limit is 160, as the case asks, so a longer text goes out in up to 3 parts, which costs more. The app doesn't warn about that.
 - The mock provider counts its limit in memory, so only one copy of it can run.
 - Ports 8080 and 8081 are fixed in `docker-compose.yml`.
 - The database password in `docker-compose.yml` is for local use only.

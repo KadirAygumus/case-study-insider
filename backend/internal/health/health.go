@@ -1,4 +1,4 @@
-// Package health has the health check that every program with an HTTP API uses.
+// Package health has the health check of every program that keeps running.
 package health
 
 import (

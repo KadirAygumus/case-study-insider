@@ -49,10 +49,10 @@ const (
 	unreachableWait = 5 * time.Second        // for one message
 	probeEvery      = 10 * time.Second       // for its whole channel
 	databaseWait    = 2 * time.Second
+	databaseTimeout = 2 * time.Second // for one call
 
-	saveTries   = 4
-	saveTimeout = 2 * time.Second
-	saveWait    = 500 * time.Millisecond
+	saveTries = 4
+	saveWait  = 500 * time.Millisecond
 )
 
 // Worker sends the messages in the queue. Several can run at the same time.
@@ -69,7 +69,7 @@ type PerSecond struct {
 }
 
 func NewWorker(store Store, providers Providers, speeds PerSecond) *Worker {
-	return &Worker{store: store, providers: providers, speeds: speeds}
+	return &Worker{store: limitedStore{store}, providers: providers, speeds: speeds}
 }
 
 // Run sends messages until ctx is cancelled. Then it takes no new ones, and returns
@@ -247,7 +247,7 @@ func (w *Worker) save(ctx context.Context, m Message, r Result) {
 		if try > 0 {
 			sleep(ctx, saveWait)
 		}
-		if err = w.finish(ctx, m, r); err == nil {
+		if err = w.store.Finish(ctx, m, r); err == nil {
 			return
 		}
 		if errors.Is(err, ErrClaimLost) {
@@ -255,12 +255,6 @@ func (w *Worker) save(ctx context.Context, m Message, r Result) {
 		}
 	}
 	slog.Error("could not save a result", "message", m.ID, "status", r.Status, "error", err)
-}
-
-func (w *Worker) finish(ctx context.Context, m Message, r Result) error {
-	ctx, cancel := context.WithTimeout(ctx, saveTimeout)
-	defer cancel()
-	return w.store.Finish(ctx, m, r)
 }
 
 func sleep(ctx context.Context, d time.Duration) {

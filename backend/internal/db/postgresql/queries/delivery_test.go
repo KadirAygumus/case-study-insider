@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -486,6 +487,35 @@ func TestRecipientIsReadAgainEachTime(t *testing.T) {
 	// Without an error, someone who is missing would look like someone without consent.
 	if got, err := store.Recipient(t.Context(), id+1); err == nil {
 		t.Errorf("Recipient() of nobody = %+v, want an error", got)
+	}
+}
+
+func TestOverview(t *testing.T) {
+	db := testdb.New(t)
+	store := NewDeliveryStore(db)
+	enqueue(t, db, smsTo(addUsers(t, db, 5)))
+	finish(t, db, claimOne(t, db), delivery.Result{Status: delivery.Sent})
+	finish(t, db, claimOne(t, db), delivery.Result{Status: delivery.Failed, Reason: "invalid number"})
+	claimOne(t, db)
+	if err := store.PauseChannel(t.Context(), delivery.SMS, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.StopChannel(t.Context(), delivery.Email, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := store.Overview(t.Context())
+	if err != nil {
+		t.Fatalf("Overview() error = %v", err)
+	}
+	want := []delivery.ChannelOverview{
+		{Channel: delivery.SMS, Paused: true, Messages: map[delivery.Status]int{
+			delivery.Queued: 2, delivery.Sending: 1, delivery.Sent: 1, delivery.Failed: 1,
+		}},
+		{Channel: delivery.Email, Stopped: true, Messages: map[delivery.Status]int{}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Overview() = %+v, want %+v", got, want)
 	}
 }
 

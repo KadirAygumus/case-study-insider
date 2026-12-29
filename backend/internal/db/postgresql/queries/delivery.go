@@ -19,7 +19,10 @@ type DeliveryStore struct {
 	db *gorm.DB
 }
 
-var _ delivery.Store = (*DeliveryStore)(nil)
+var (
+	_ delivery.Store         = (*DeliveryStore)(nil)
+	_ delivery.OverviewStore = (*DeliveryStore)(nil)
+)
 
 func NewDeliveryStore(db *gorm.DB) *DeliveryStore {
 	return &DeliveryStore{db: db}
@@ -238,4 +241,45 @@ func (s *DeliveryStore) changeChannel(ctx context.Context, channel delivery.Chan
 		return fmt.Errorf("change channel %s: %w", channel, err)
 	}
 	return nil
+}
+
+// Overview only reads, so it never waits for the workers.
+func (s *DeliveryStore) Overview(ctx context.Context) ([]delivery.ChannelOverview, error) {
+	var channels []struct {
+		Name    string
+		Paused  bool
+		Stopped bool
+	}
+	err := s.db.WithContext(ctx).Model(&models.Channel{}).
+		Select("name, paused_until > now() AS paused, next_probe_at IS NOT NULL AS stopped").
+		Order("name DESC"). // SMS first
+		Scan(&channels).Error
+	if err != nil {
+		return nil, fmt.Errorf("read channels: %w", err)
+	}
+	var counts []struct {
+		Channel  string
+		Status   delivery.Status
+		Messages int
+	}
+	err = s.db.WithContext(ctx).Model(&models.Message{}).
+		Select("channel, status, count(*) AS messages").
+		Group("channel, status").
+		Scan(&counts).Error
+	if err != nil {
+		return nil, fmt.Errorf("count messages: %w", err)
+	}
+
+	overview := make([]delivery.ChannelOverview, len(channels))
+	for i, c := range channels {
+		overview[i] = delivery.ChannelOverview{
+			Channel: delivery.Channel(c.Name), Paused: c.Paused, Stopped: c.Stopped, Messages: map[delivery.Status]int{},
+		}
+		for _, count := range counts {
+			if count.Channel == c.Name {
+				overview[i].Messages[count.Status] = count.Messages
+			}
+		}
+	}
+	return overview, nil
 }

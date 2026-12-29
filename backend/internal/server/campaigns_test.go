@@ -42,7 +42,7 @@ func postCompose(ctx context.Context, llm composer.LLM, people audience.Store, b
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/campaigns/compose", strings.NewReader(body))
 	assistant := composer.New(llm, people, composer.Limits{Counts: 5, Questions: 2})
-	New(nil, people, assistant).ServeHTTP(rec, req)
+	New(nil, people, assistant, nil).ServeHTTP(rec, req)
 	return rec
 }
 
