@@ -56,6 +56,25 @@ type Message struct {
 	Attempt  int       // 1 for the first attempt
 	QueuedAt time.Time // when the campaign was approved
 	Claim    string    // proves that this worker still has the message
+	SendAt   time.Time // not before this, or the channel would go too fast
+	// Probe means that the provider couldn't be reached, and that this one message
+	// finds out whether it can be now.
+	Probe bool
+}
+
+// ClaimRequest says which messages a worker wants, and how fast their channel may go.
+type ClaimRequest struct {
+	Channel Channel
+	Limit   int
+	// Lease is how long the worker keeps the messages.
+	Lease time.Duration
+	// Gap is the time between two messages, whichever workers send them.
+	Gap time.Duration
+	// MaxAhead is how far away the next sending time may be. If it is later, the
+	// worker gets nothing yet.
+	MaxAhead time.Duration
+	// ProbeEvery is how often one message is tried while the provider can't be reached.
+	ProbeEvery time.Duration
 }
 
 // Result is what happened to a message. Queued means trying again after RetryIn.

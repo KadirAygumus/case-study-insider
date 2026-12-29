@@ -125,7 +125,7 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 ## Known limitations
 
-- The campaign flow isn't built yet: approval and the web UI are missing, so nothing puts messages in the queue. The worker has no rate limit yet, so `docker compose up` doesn't start it.
+- The campaign flow isn't built yet: approval and the web UI are missing, so nothing puts messages in the queue, and `docker compose up` doesn't start the worker yet.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
 - The automated tests use a fake Claude API. The real Claude got the 12 example requests right in both runs so far, but it can answer differently each time. The checks can't judge the tone, and they only find invented promises that have a number, a link or a common phrase about time.
 - The API has no login, so anyone who can reach it can count people and prepare campaigns.

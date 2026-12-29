@@ -319,11 +319,15 @@ The marketer writes "make it shorter" or "add Ankara too" in the same place as t
 
 ## 21. Sending the messages
 
-`messages` has one row for each person and channel. It is both the queue and the record of what happened. The table, the queue, the mock provider (decision 22) and the worker exist. The rate limit and pausing a whole channel are the next steps, so for now a 429 or an unreachable provider only holds back that one message.
+`messages` has one row for each person and channel. It is both the queue and the record of what happened. Another table, `channels`, has one row for SMS and one for email, with the next sending time and the pauses that all workers share.
 
-**The rate limit:** the database gives each message a sending time, 10 ms apart for each channel, and workers reserve 10 at once.
+**The rate limit:** the database gives each message a sending time, about 10.5 ms apart for each channel, and workers reserve 10 at once.
 
 **Alternative:** one worker for each channel, which counts in its own memory. It needs almost no database work. But when that worker crashes the channel stops until another takes over, and if it loses its lock without noticing, two workers send at once. With times in the database the others carry on, and all of them see the same pause after a 429.
+
+**The speed is a setting:** `SMS_PER_SECOND` and `EMAIL_PER_SECOND`. The limit can change, and another company may have a different one. The alternative was a fixed number in the code. What we give up: every worker needs the same value.
+
+**95 per second by default, not 100.** The provider counts when messages arrive, and small delays push some of them closer together. We measured 1,000 SMS and 1,000 emails with two workers. At exactly 100 per second it took 20 seconds, because 18 answers were a 429 and each one paused the channel. With a 5% longer gap there were none, and it took 10.5 seconds.
 
 **What happens when something goes wrong**
 
@@ -332,14 +336,14 @@ The marketer writes "make it shorter" or "add Ankara too" in the same place as t
 | Temporary error, such as a 5xx or a timeout | Up to 6 attempts, waiting about 2, 4, 8, 16 and 32 seconds. Each wait varies by 20%, so that failed messages don't all come back at once |
 | Permanent error, such as an invalid number | No retry |
 | 429 | The whole channel waits as long as `Retry-After` says. This doesn't count as an attempt |
-| The provider can't be reached at all | The channel stops and tries one message now and then. This doesn't count either, or a 10-minute outage would fail the whole campaign |
+| The provider can't be reached at all | The channel stops and tries one message about every 10 seconds. This doesn't count either, or a 10-minute outage would fail the whole campaign |
 | Still not sent 24 hours after approval | Cancelled, because an old offer may no longer be true |
 | Consent withdrawn after approval | Skipped. The other channel isn't used instead, because the marketer didn't approve that |
 | A long name makes a text too long | Skipped with the reason. We don't cut a text that was approved |
 | A worker crashes | Another worker takes its messages when their time is up, about a minute |
 | A slow worker was replaced | Its result isn't saved, because it no longer has the message |
 | The database is down after sending | The worker tries to save the result 4 times. After that the message is sent again with the same key |
-| A worker is stopped | It takes no new messages and finishes those it is sending |
+| A worker is stopped | It takes no new messages, finishes those it is sending and gives back those that wait for their sending time |
 | The provider restarts | It keeps the idempotency keys in its own table, so it still recognizes a repeat |
 
 **A provider for each channel:** SMS and email each have their own provider, set with `SMS_PROVIDER_URL` and `EMAIL_PROVIDER_URL`. Many businesses use a different company for each, and this way one can be replaced or go down without affecting the other. Here both addresses are the same mock.

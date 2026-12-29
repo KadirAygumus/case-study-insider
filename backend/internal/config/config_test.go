@@ -57,3 +57,28 @@ func TestProviderURLs(t *testing.T) {
 		}
 	}
 }
+
+func TestSpeeds(t *testing.T) {
+	for _, tt := range []struct {
+		setting, otherSetting string
+		read                  func() (int, error)
+	}{
+		{"SMS_PER_SECOND", "EMAIL_PER_SECOND", SMSPerSecond},
+		{"EMAIL_PER_SECOND", "SMS_PER_SECOND", EmailPerSecond},
+	} {
+		t.Setenv(tt.otherSetting, "7")
+		for given, want := range map[string]int{"": 95, "5": 5, "1000": 1000} {
+			t.Setenv(tt.setting, given)
+			if got, err := tt.read(); err != nil || got != want {
+				t.Errorf("%s = %q gives %d, %v, want %d", tt.setting, given, got, err, want)
+			}
+		}
+		// 0 would mean waiting forever between two messages.
+		for _, wrong := range []string{"0", "-1", "1001", "fast"} {
+			t.Setenv(tt.setting, wrong)
+			if got, err := tt.read(); err == nil || !strings.Contains(err.Error(), tt.setting) {
+				t.Errorf("%s = %q gives %d, %v, want an error that names it", tt.setting, wrong, got, err)
+			}
+		}
+	}
+}

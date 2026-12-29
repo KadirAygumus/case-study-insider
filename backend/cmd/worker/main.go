@@ -38,6 +38,13 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	var speeds delivery.PerSecond
+	if speeds.SMS, err = config.SMSPerSecond(); err != nil {
+		return err
+	}
+	if speeds.Email, err = config.EmailPerSecond(); err != nil {
+		return err
+	}
 
 	db, err := postgresql.Open(databaseURL)
 	if err != nil {
@@ -57,8 +64,9 @@ func run() error {
 	// Another company needs its own client next to provider, and is chosen here.
 	providers := delivery.Providers{SMS: provider.New(smsURL), Email: provider.New(emailURL)}
 
-	slog.Info("worker started", "sms_provider", smsURL, "email_provider", emailURL)
-	delivery.NewWorker(queries.NewDeliveryStore(db), providers).Run(ctx)
+	slog.Info("worker started", "sms_provider", smsURL, "email_provider", emailURL,
+		"sms_per_second", speeds.SMS, "email_per_second", speeds.Email)
+	delivery.NewWorker(queries.NewDeliveryStore(db), providers, speeds).Run(ctx)
 	slog.Info("worker stopped")
 	return nil
 }

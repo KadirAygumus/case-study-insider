@@ -12,12 +12,22 @@ import (
 
 // Store is what the worker needs from the database, whichever one it is.
 type Store interface {
-	// Claim takes messages that are due. Nobody else gets them until the lease ends.
-	Claim(ctx context.Context, channel Channel, limit int, lease time.Duration) ([]Message, error)
+	// Claim takes messages that are due and gives each a sending time. Nobody else
+	// gets them until the lease ends. A paused channel gives nothing.
+	Claim(ctx context.Context, r ClaimRequest) ([]Message, error)
 	// Finish returns ErrClaimLost if another worker may have the message by now.
 	Finish(ctx context.Context, m Message, r Result) error
 	// Recipient reads the consent and the address as they are right now.
 	Recipient(ctx context.Context, userID int64) (Recipient, error)
+
+	// Paused tells whether the message has to wait because its channel is paused, or
+	// stopped and this isn't the probe.
+	Paused(ctx context.Context, m Message) (bool, error)
+	// PauseChannel never makes a longer pause shorter.
+	PauseChannel(ctx context.Context, channel Channel, d time.Duration) error
+	// StopChannel is for a provider that can't be reached. One message is tried after probeIn.
+	StopChannel(ctx context.Context, channel Channel, probeIn time.Duration) error
+	RestartChannel(ctx context.Context, channel Channel) error
 }
 
 const (
@@ -31,8 +41,13 @@ const (
 	// lease is much longer than one attempt takes, including saving its result.
 	lease = time.Minute
 
+	// maxAhead keeps a slow channel from giving out messages whose lease ends before
+	// their sending time.
+	maxAhead = time.Second
+
 	idleWait        = 500 * time.Millisecond // when there is nothing to send
-	unreachableWait = 5 * time.Second
+	unreachableWait = 5 * time.Second        // for one message
+	probeEvery      = 10 * time.Second       // for its whole channel
 	databaseWait    = 2 * time.Second
 
 	saveTries   = 4
@@ -44,42 +59,47 @@ const (
 type Worker struct {
 	store     Store
 	providers Providers
+	speeds    PerSecond
 }
 
-func NewWorker(store Store, providers Providers) *Worker {
-	return &Worker{store: store, providers: providers}
+// PerSecond is how many messages all workers together may send on each channel.
+type PerSecond struct {
+	SMS   int
+	Email int
+}
+
+func NewWorker(store Store, providers Providers, speeds PerSecond) *Worker {
+	return &Worker{store: store, providers: providers, speeds: speeds}
 }
 
 // Run sends messages until ctx is cancelled. Then it takes no new ones, and returns
-// when those it is sending are done.
+// when those it is sending are done. Those that still wait for their time go back.
 func (w *Worker) Run(ctx context.Context) {
 	var channels sync.WaitGroup
-	for _, channel := range []Channel{SMS, Email} {
-		channels.Go(func() { w.runChannel(ctx, channel) })
-	}
+	channels.Go(func() { w.runChannel(ctx, SMS, w.speeds.SMS) })
+	channels.Go(func() { w.runChannel(ctx, Email, w.speeds.Email) })
 	channels.Wait()
 }
 
-func (w *Worker) runChannel(ctx context.Context, channel Channel) {
+func (w *Worker) runChannel(ctx context.Context, channel Channel, perSecond int) {
+	request := ClaimRequest{
+		Channel: channel, Limit: batchSize, Lease: lease, Gap: time.Second / time.Duration(perSecond),
+		MaxAhead: maxAhead, ProbeEvery: probeEvery,
+	}
 	inFlight := make(chan struct{}, maxInFlight)
 	var sending sync.WaitGroup
 	defer sending.Wait()
 
-	for {
-		// Room comes first, so that a claimed message never waits for its turn.
-		room := reserve(ctx, inFlight)
-		if room == 0 {
-			return
-		}
-		messages, err := w.store.Claim(ctx, channel, room, lease)
-		for range room - len(messages) {
+	// Room comes first, so that a claimed message only waits for its sending time.
+	for reserve(ctx, inFlight) {
+		messages, err := w.store.Claim(ctx, request)
+		for range batchSize - len(messages) {
 			<-inFlight
 		}
 		for _, m := range messages {
 			sending.Go(func() {
 				defer func() { <-inFlight }()
-				// A message that is being sent is finished, even while stopping.
-				w.deliver(context.WithoutCancel(ctx), m)
+				w.deliver(ctx, m)
 			})
 		}
 		if err != nil && ctx.Err() == nil {
@@ -91,30 +111,29 @@ func (w *Worker) runChannel(ctx context.Context, channel Channel) {
 	}
 }
 
-// reserve waits for room to send one message, and takes more if it is there. It
-// returns 0 when ctx is cancelled.
-func reserve(ctx context.Context, inFlight chan struct{}) int {
-	if ctx.Err() != nil {
-		return 0
-	}
-	select {
-	case inFlight <- struct{}{}:
-	case <-ctx.Done():
-		return 0
-	}
-	for room := 1; room < batchSize; room++ {
+// reserve waits for room to send a whole batch. It returns false when ctx is cancelled.
+func reserve(ctx context.Context, inFlight chan struct{}) bool {
+	for range batchSize {
 		select {
 		case inFlight <- struct{}{}:
-		default:
-			return room
+		case <-ctx.Done():
+			return false
 		}
 	}
-	return batchSize
+	return ctx.Err() == nil
 }
 
 func (w *Worker) deliver(ctx context.Context, m Message) {
-	result := w.attempt(ctx, m)
-	if result.Status != Sent {
+	sleep(ctx, time.Until(m.SendAt))
+	result := Result{Status: Queued, Reason: "the worker was stopped", Uncounted: true}
+	stopping := ctx.Err() != nil
+	// From here on the message is finished, even while stopping.
+	ctx = context.WithoutCancel(ctx)
+	if !stopping {
+		result = w.attempt(ctx, m)
+	}
+	// An uncounted result is about the channel or the database, which has its own log.
+	if result.Status != Sent && !result.Uncounted {
 		slog.Warn("message not sent", "message", m.ID, "attempt", m.Attempt, "status", result.Status,
 			"reason", result.Reason, "retry_in", result.RetryIn)
 	}
@@ -123,32 +142,20 @@ func (w *Worker) deliver(ctx context.Context, m Message) {
 
 // attempt tries to send a message once, if it may still be sent.
 func (w *Worker) attempt(ctx context.Context, m Message) Result {
-	// This happens when the worker crashes at every attempt.
-	if m.Attempt > maxAttempts {
-		return Result{Status: Failed, Reason: fmt.Sprintf("no result after %d attempts", maxAttempts)}
-	}
-	if time.Since(m.QueuedAt) > maxAge {
-		return Result{Status: Skipped, Reason: "not sent within 24 hours after approval"}
-	}
-
-	// As late as possible, because people can withdraw their consent at any time.
-	recipient, err := w.store.Recipient(ctx, m.UserID)
-	if err != nil {
-		slog.Error("could not read consent", "message", m.ID, "error", err)
-		return Result{Status: Queued, Reason: "consent could not be read", RetryIn: databaseWait, Uncounted: true}
-	}
-	provider, to, agreed := w.providers.SMS, recipient.Phone, recipient.SMSOptIn
-	if m.Channel == Email {
-		provider, to, agreed = w.providers.Email, recipient.Email, recipient.EmailOptIn
-	}
-	if !agreed {
-		return Result{Status: Skipped, Reason: "consent was withdrawn"}
+	provider, to, problem := w.prepare(ctx, m)
+	if problem != nil {
+		if m.Probe && problem.Status != Queued {
+			// It told us nothing about the provider, so the next message tries right away.
+			logChange(m.Channel, w.store.StopChannel(ctx, m.Channel, 0))
+		}
+		return *problem
 	}
 
 	answer := provider.Send(ctx, Outgoing{
 		// The same for every attempt, so that a repeat isn't sent again.
 		Key: fmt.Sprintf("message-%d", m.ID), Channel: m.Channel, To: to, Subject: m.Subject, Body: m.Body,
 	})
+	w.updateChannel(ctx, m, answer)
 	switch answer.Kind {
 	case Accepted:
 		return Result{Status: Sent}
@@ -163,6 +170,66 @@ func (w *Worker) attempt(ctx context.Context, m Message) Result {
 		return Result{Status: Failed, Reason: fmt.Sprintf("gave up after %d attempts: %s", maxAttempts, answer.Reason)}
 	}
 	return Result{Status: Queued, Reason: answer.Reason, RetryIn: waitBefore(m.Attempt + 1)}
+}
+
+// prepare returns where the message goes, or a problem if it may not be sent now.
+func (w *Worker) prepare(ctx context.Context, m Message) (provider Provider, to string, problem *Result) {
+	// This happens when the worker crashes at every attempt.
+	if m.Attempt > maxAttempts {
+		return nil, "", &Result{Status: Failed, Reason: fmt.Sprintf("no result after %d attempts", maxAttempts)}
+	}
+	if time.Since(m.QueuedAt) > maxAge {
+		return nil, "", &Result{Status: Skipped, Reason: "not sent within 24 hours after approval"}
+	}
+	paused, err := w.store.Paused(ctx, m)
+	if err != nil {
+		slog.Error("could not read whether the channel is paused", "message", m.ID, "error", err)
+		return nil, "", &Result{Status: Queued, Reason: "the pause could not be read", RetryIn: databaseWait, Uncounted: true}
+	}
+	if paused {
+		return nil, "", &Result{Status: Queued, Reason: "the channel is paused", Uncounted: true}
+	}
+
+	// As late as possible, because people can withdraw their consent at any time.
+	recipient, err := w.store.Recipient(ctx, m.UserID)
+	if err != nil {
+		slog.Error("could not read consent", "message", m.ID, "error", err)
+		return nil, "", &Result{Status: Queued, Reason: "consent could not be read", RetryIn: databaseWait, Uncounted: true}
+	}
+	provider, to, agreed := w.providers.SMS, recipient.Phone, recipient.SMSOptIn
+	if m.Channel == Email {
+		provider, to, agreed = w.providers.Email, recipient.Email, recipient.EmailOptIn
+	}
+	if !agreed {
+		return nil, "", &Result{Status: Skipped, Reason: "consent was withdrawn"}
+	}
+	return provider, to, nil
+}
+
+// updateChannel tells all workers what the answer means for the whole channel.
+func (w *Worker) updateChannel(ctx context.Context, m Message, answer Answer) {
+	if answer.Kind == Unreachable {
+		slog.Warn("channel stopped", "channel", m.Channel, "reason", answer.Reason, "next_try_in", probeEvery)
+		logChange(m.Channel, w.store.StopChannel(ctx, m.Channel, probeEvery))
+		return
+	}
+	// The pause comes before the restart, so that nothing is sent in between.
+	if answer.Kind == TooMany {
+		slog.Warn("channel paused", "channel", m.Channel, "reason", answer.Reason, "pause", answer.RetryAfter)
+		logChange(m.Channel, w.store.PauseChannel(ctx, m.Channel, answer.RetryAfter))
+	}
+	if m.Probe {
+		slog.Info("channel works again", "channel", m.Channel)
+		logChange(m.Channel, w.store.RestartChannel(ctx, m.Channel))
+	}
+}
+
+// logChange only logs a failure, because the next answer from the provider brings the
+// same change again.
+func logChange(channel Channel, err error) {
+	if err != nil {
+		slog.Error("could not change the channel", "channel", channel, "error", err)
+	}
 }
 
 // waitBefore is about 2 seconds before the second attempt, and doubles each time. It

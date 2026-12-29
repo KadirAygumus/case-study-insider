@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strconv"
 )
 
 const (
@@ -53,23 +52,11 @@ func LoadLLM() (LLM, error) {
 		return LLM{}, fmt.Errorf("LLM_EFFORT must be one of %v, not %q", efforts, llm.Effort)
 	}
 	var err error
-	if llm.MaxCounts, err = number("MAX_COUNTS", defaultMaxCounts); err != nil {
+	if llm.MaxCounts, err = number("MAX_COUNTS", defaultMaxCounts, 0, 20); err != nil {
 		return LLM{}, err
 	}
-	if llm.MaxQuestions, err = number("MAX_QUESTIONS", defaultMaxQuestions); err != nil {
+	if llm.MaxQuestions, err = number("MAX_QUESTIONS", defaultMaxQuestions, 0, 20); err != nil {
 		return LLM{}, err
 	}
 	return llm, nil
-}
-
-func number(name string, fallback int) (int, error) {
-	text := os.Getenv(name)
-	if text == "" {
-		return fallback, nil
-	}
-	value, err := strconv.Atoi(text)
-	if err != nil || value < 0 || value > 20 {
-		return 0, fmt.Errorf("%s must be a number from 0 to 20, not %q", name, text)
-	}
-	return value, nil
 }

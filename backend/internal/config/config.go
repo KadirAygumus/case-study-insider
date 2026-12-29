@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 )
 
 // DatabaseURL has no default, because guessing could change the wrong database.
@@ -45,4 +46,31 @@ func providerURL(setting string) (string, error) {
 		return "", fmt.Errorf("%s must be an address such as http://mock-provider:8081, not %q", setting, text)
 	}
 	return text, nil
+}
+
+// The provider allows 100. At exactly that speed small delays cause 429s, and each
+// one pauses the channel, which takes about twice as long.
+const defaultPerSecond = 95
+
+// SMSPerSecond is how many SMS all workers together may send in a second. Every
+// worker needs the same value.
+func SMSPerSecond() (int, error) {
+	return number("SMS_PER_SECOND", defaultPerSecond, 1, 1000)
+}
+
+// EmailPerSecond is the same for email.
+func EmailPerSecond() (int, error) {
+	return number("EMAIL_PER_SECOND", defaultPerSecond, 1, 1000)
+}
+
+func number(name string, fallback, smallest, largest int) (int, error) {
+	text := os.Getenv(name)
+	if text == "" {
+		return fallback, nil
+	}
+	value, err := strconv.Atoi(text)
+	if err != nil || value < smallest || value > largest {
+		return 0, fmt.Errorf("%s must be a number from %d to %d, not %q", name, smallest, largest, text)
+	}
+	return value, nil
 }

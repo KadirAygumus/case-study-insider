@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +15,7 @@ import (
 var (
 	reachable = Recipient{Phone: "+999000000001", Email: "ayse@example.com", SMSOptIn: true, EmailOptIn: true}
 	errDown   = errors.New("database is down")
+	speeds    = PerSecond{SMS: 100, Email: 5}
 )
 
 func TestAnswerDecidesWhatHappens(t *testing.T) {
@@ -33,7 +35,7 @@ func TestAnswerDecidesWhatHappens(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			provider := &fakeProvider{answer: tt.answer}
-			got := NewWorker(&fakeStore{recipient: reachable}, both(provider)).attempt(t.Context(), newMessage(1, tt.attempt))
+			got := NewWorker(&fakeStore{recipient: reachable}, both(provider), speeds).attempt(t.Context(), newMessage(1, tt.attempt))
 			if tt.answer.Kind == Unclear && tt.want.Status == Queued {
 				if got.RetryIn < 25*time.Second || got.RetryIn > 39*time.Second {
 					t.Errorf("tries again in %v, want about 32s", got.RetryIn)
@@ -49,7 +51,7 @@ func TestAnswerDecidesWhatHappens(t *testing.T) {
 
 func TestOutgoingMessage(t *testing.T) {
 	sms, email := &fakeProvider{answer: Answer{Kind: Accepted}}, &fakeProvider{answer: Answer{Kind: Accepted}}
-	worker := NewWorker(&fakeStore{recipient: reachable}, Providers{SMS: sms, Email: email})
+	worker := NewWorker(&fakeStore{recipient: reachable}, Providers{SMS: sms, Email: email}, speeds)
 	first := newMessage(7, 1)
 	second := first
 	second.Attempt, second.Claim = 2, "another claim"
@@ -89,7 +91,7 @@ func TestMessageThatMayNotBeSent(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			provider := &fakeProvider{answer: Answer{Kind: Accepted}}
-			got := NewWorker(tt.store, both(provider)).attempt(t.Context(), tt.message)
+			got := NewWorker(tt.store, both(provider), speeds).attempt(t.Context(), tt.message)
 			if len(provider.got) != 0 {
 				t.Errorf("sent %+v, want nothing", provider.got)
 			}
@@ -107,7 +109,7 @@ func TestMessageJustUnderADayOldIsSent(t *testing.T) {
 	m := newMessage(1, 1)
 	m.QueuedAt = time.Now().Add(-24*time.Hour + time.Minute)
 	provider := &fakeProvider{answer: Answer{Kind: Accepted}}
-	if got := NewWorker(&fakeStore{recipient: reachable}, both(provider)).attempt(t.Context(), m); got.Status != Sent {
+	if got := NewWorker(&fakeStore{recipient: reachable}, both(provider), speeds).attempt(t.Context(), m); got.Status != Sent {
 		t.Errorf("attempt() = %+v, want sent", got)
 	}
 }
@@ -132,7 +134,7 @@ func TestSlowAnswerDoesNotHoldUpTheOthers(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := &fakeStore{recipient: reachable, queue: messages(30)}
 		provider := &fakeProvider{answer: Answer{Kind: Accepted}, slow: map[string]time.Duration{"message-1": 5 * time.Second}}
-		stop := start(t, NewWorker(store, both(provider)))
+		stop := start(t, NewWorker(store, both(provider), speeds))
 		defer stop()
 
 		time.Sleep(time.Second)
@@ -152,7 +154,7 @@ func TestWorkerLimitsWhatItSendsAtOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := &fakeStore{recipient: reachable, queue: messages(200)}
 		provider := &fakeProvider{answer: Answer{Kind: Accepted}, slowAll: time.Second}
-		stop := start(t, NewWorker(store, both(provider)))
+		stop := start(t, NewWorker(store, both(provider), speeds))
 		defer stop()
 
 		time.Sleep(10 * time.Second)
@@ -170,7 +172,7 @@ func TestStoppingFinishesWhatIsBeingSent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := &fakeStore{recipient: reachable, queue: messages(100)}
 		provider := &fakeProvider{answer: Answer{Kind: Accepted}, slowAll: 3 * time.Second}
-		stop := start(t, NewWorker(store, both(provider)))
+		stop := start(t, NewWorker(store, both(provider), speeds))
 		time.Sleep(time.Second)
 
 		began := time.Now()
@@ -189,7 +191,7 @@ func TestWorkerSurvivesADatabaseOutage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := &fakeStore{recipient: reachable, queue: messages(1), claimErrs: 3, finishErrs: 2}
 		provider := &fakeProvider{answer: Answer{Kind: Accepted}}
-		stop := start(t, NewWorker(store, both(provider)))
+		stop := start(t, NewWorker(store, both(provider), speeds))
 		defer stop()
 
 		time.Sleep(20 * time.Second)
@@ -203,11 +205,132 @@ func TestWorkerSurvivesADatabaseOutage(t *testing.T) {
 func TestLostClaimIsNotSavedAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := &fakeStore{recipient: reachable, queue: messages(1), lostClaim: true}
-		stop := start(t, NewWorker(store, both(&fakeProvider{answer: Answer{Kind: Accepted}})))
+		stop := start(t, NewWorker(store, both(&fakeProvider{answer: Answer{Kind: Accepted}}), speeds))
 		time.Sleep(20 * time.Second)
 		stop()
 		if store.finishes != 1 {
 			t.Errorf("tried to save %d times, want 1, because another worker has the message", store.finishes)
+		}
+	})
+}
+
+func TestAnswerChangesTheChannel(t *testing.T) {
+	tests := []struct {
+		name   string
+		answer Answer
+		probe  bool
+		want   []string
+	}{
+		{"accepted", Answer{Kind: Accepted}, false, nil},
+		{"unclear", Answer{Kind: Unclear}, false, nil},
+		{"429", Answer{Kind: TooMany, RetryAfter: 7 * time.Second}, false, []string{"pause sms 7s"}},
+		{"unreachable", Answer{Kind: Unreachable}, false, []string{"stop sms 10s"}},
+		{"accepted probe", Answer{Kind: Accepted}, true, []string{"restart sms"}},
+		{"rejected probe", Answer{Kind: Rejected}, true, []string{"restart sms"}},
+		{"429 for a probe", Answer{Kind: TooMany, RetryAfter: 7 * time.Second}, true, []string{"pause sms 7s", "restart sms"}},
+		{"unreachable probe", Answer{Kind: Unreachable}, true, []string{"stop sms 10s"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &fakeStore{recipient: reachable}
+			m := newMessage(1, 1)
+			m.Probe = tt.probe
+			NewWorker(store, both(&fakeProvider{answer: tt.answer}), speeds).attempt(t.Context(), m)
+			if !slices.Equal(store.changes, tt.want) {
+				t.Errorf("changes = %q, want %q", store.changes, tt.want)
+			}
+		})
+	}
+}
+
+// Otherwise every message that became too old during a long outage would cost 10
+// seconds.
+func TestSkippedProbeIsFollowedByAnother(t *testing.T) {
+	store := &fakeStore{recipient: Recipient{}}
+	m := newMessage(1, 1)
+	m.Probe = true
+	got := NewWorker(store, both(&fakeProvider{}), speeds).attempt(t.Context(), m)
+	if got.Status != Skipped || !slices.Equal(store.changes, []string{"stop sms 0s"}) {
+		t.Errorf("attempt() = %+v with changes %q, want it skipped and a new probe right away", got, store.changes)
+	}
+}
+
+func TestPausedMessageGoesBack(t *testing.T) {
+	for name, store := range map[string]*fakeStore{
+		"paused":           {recipient: reachable, paused: true},
+		"can't be checked": {recipient: reachable, pausedErr: errDown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			provider := &fakeProvider{answer: Answer{Kind: Accepted}}
+			got := NewWorker(store, both(provider), speeds).attempt(t.Context(), newMessage(1, 6))
+			if len(provider.got) != 0 || got.Status != Queued || !got.Uncounted || got.Reason == "" {
+				t.Errorf("attempt() = %+v after %d requests, want it back in the queue without a request", got, len(provider.got))
+			}
+		})
+	}
+}
+
+func TestMessageWaitsForItsSendingTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		queue := messages(3)
+		for i := range queue {
+			queue[i].SendAt = time.Now().Add(time.Duration(i) * time.Second)
+		}
+		store := &fakeStore{recipient: reachable, queue: queue}
+		stop := start(t, NewWorker(store, both(&fakeProvider{answer: Answer{Kind: Accepted}}), speeds))
+		defer stop()
+		for want := 1; want <= 3; want++ {
+			time.Sleep(500 * time.Millisecond)
+			synctest.Wait()
+			if got := store.count(Sent); got != want {
+				t.Errorf("%d sent, want %d", got, want)
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+	})
+}
+
+func TestStoppingGivesBackWhatIsWaiting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		queue := messages(2)
+		queue[1].SendAt = time.Now().Add(10 * time.Second)
+		store := &fakeStore{recipient: reachable, queue: queue}
+		provider := &fakeProvider{answer: Answer{Kind: Accepted}, slowAll: 3 * time.Second}
+		stop := start(t, NewWorker(store, both(provider), speeds))
+		time.Sleep(time.Second)
+
+		began := time.Now()
+		stop()
+
+		if took := time.Since(began); took != 2*time.Second || len(provider.got) != 1 {
+			t.Errorf("stopping took %v and %d requests, want 2s and 1", took, len(provider.got))
+		}
+		if store.count(Sent) != 1 || store.count(Queued) != 1 {
+			t.Errorf("results = %+v, want 1 sent and 1 back in the queue", store.results)
+		}
+		for _, r := range store.results {
+			if r.Status == Queued && (!r.Uncounted || r.RetryIn != 0) {
+				t.Errorf("given back as %+v, want it uncounted and without a wait", r)
+			}
+		}
+	})
+}
+
+func TestWorkerAsksForTheSpeedOfTheChannel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeStore{recipient: reachable}
+		stop := start(t, NewWorker(store, both(&fakeProvider{}), speeds))
+		time.Sleep(time.Second)
+		stop()
+		gaps := map[Channel]time.Duration{}
+		for _, r := range store.requests {
+			gaps[r.Channel] = r.Gap
+			if r.Limit != batchSize || r.Lease != lease || r.MaxAhead != maxAhead || r.ProbeEvery != probeEvery {
+				t.Errorf("request = %+v", r)
+			}
+		}
+		if gaps[SMS] != 10*time.Millisecond || gaps[Email] != 200*time.Millisecond {
+			t.Errorf("gaps = %v, want 10ms for 100 SMS and 200ms for 5 emails a second", gaps)
 		}
 	})
 }
@@ -254,19 +377,24 @@ type fakeStore struct {
 	claimErrs    int // how many calls fail first
 	finishErrs   int
 	lostClaim    bool
+	paused       bool
+	pausedErr    error
+	requests     []ClaimRequest
+	changes      []string // to the channels
 }
 
-func (s *fakeStore) Claim(_ context.Context, channel Channel, limit int, _ time.Duration) ([]Message, error) {
+func (s *fakeStore) Claim(_ context.Context, r ClaimRequest) ([]Message, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if channel != SMS {
+	s.requests = append(s.requests, r)
+	if r.Channel != SMS {
 		return nil, nil
 	}
 	if s.claimErrs > 0 {
 		s.claimErrs--
 		return nil, errDown
 	}
-	n := min(limit, len(s.queue))
+	n := min(r.Limit, len(s.queue))
 	taken := s.queue[:n]
 	s.queue = s.queue[n:]
 	return taken, nil
@@ -289,6 +417,29 @@ func (s *fakeStore) Finish(_ context.Context, _ Message, r Result) error {
 
 func (s *fakeStore) Recipient(context.Context, int64) (Recipient, error) {
 	return s.recipient, s.recipientErr
+}
+
+func (s *fakeStore) Paused(context.Context, Message) (bool, error) {
+	return s.paused, s.pausedErr
+}
+
+func (s *fakeStore) PauseChannel(_ context.Context, channel Channel, d time.Duration) error {
+	return s.change(fmt.Sprintf("pause %s %v", channel, d))
+}
+
+func (s *fakeStore) StopChannel(_ context.Context, channel Channel, probeIn time.Duration) error {
+	return s.change(fmt.Sprintf("stop %s %v", channel, probeIn))
+}
+
+func (s *fakeStore) RestartChannel(_ context.Context, channel Channel) error {
+	return s.change(fmt.Sprintf("restart %s", channel))
+}
+
+func (s *fakeStore) change(what string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.changes = append(s.changes, what)
+	return nil
 }
 
 func (s *fakeStore) count(status Status) int {

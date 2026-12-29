@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -112,7 +113,7 @@ func TestWorkersNeverTakeTheSameMessage(t *testing.T) {
 	for range 8 {
 		workers.Go(func() {
 			for {
-				got, err := NewDeliveryStore(db).Claim(t.Context(), delivery.SMS, 10, time.Minute)
+				got, err := NewDeliveryStore(db).Claim(t.Context(), request(delivery.SMS, 10))
 				if err != nil {
 					t.Errorf("Claim() error = %v", err)
 					return
@@ -140,22 +141,224 @@ func TestWorkersNeverTakeTheSameMessage(t *testing.T) {
 	}
 }
 
-func TestClaimDoesNotWaitForAnotherWorker(t *testing.T) {
+func TestClaimPassesOverALockedMessage(t *testing.T) {
 	db := testdb.New(t)
 	enqueue(t, db, smsTo(addUsers(t, db, 2)))
-	// This worker has taken a message, but its transaction is still open.
+	// Such as a worker that is saving a late result right now.
 	other := db.Begin()
 	defer other.Rollback()
-	first := claim(t, other, delivery.SMS, 1)
+	var locked int64
+	if err := other.Raw("SELECT id FROM messages ORDER BY id LIMIT 1 FOR UPDATE").Scan(&locked).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
-	second, err := NewDeliveryStore(db).Claim(ctx, delivery.SMS, 1, time.Minute)
+	got, err := NewDeliveryStore(db).Claim(ctx, request(delivery.SMS, 1))
 	if err != nil {
 		t.Fatalf("Claim() error = %v, want the next message right away", err)
 	}
-	if len(first) != 1 || len(second) != 1 || first[0].ID == second[0].ID {
-		t.Errorf("claimed %+v and %+v, want two different messages", first, second)
+	if len(got) != 1 || got[0].ID == locked {
+		t.Errorf("claimed %+v, want the message that isn't locked (%d is)", got, locked)
+	}
+}
+
+// The gap is a whole second here, so that a slow test computer changes nothing.
+func TestWorkersShareTheSendingTimes(t *testing.T) {
+	db := testdb.New(t)
+	const total = 40
+	enqueue(t, db, smsTo(addUsers(t, db, total)))
+	began := time.Now()
+
+	var mu sync.Mutex
+	var times []time.Time
+	var workers sync.WaitGroup
+	for range 8 {
+		workers.Go(func() {
+			r := request(delivery.SMS, 5)
+			r.Gap, r.MaxAhead = time.Second, time.Hour
+			got, err := NewDeliveryStore(db).Claim(t.Context(), r)
+			if err != nil {
+				t.Errorf("Claim() error = %v", err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			for _, m := range got {
+				times = append(times, m.SendAt)
+			}
+		})
+	}
+	workers.Wait()
+
+	if len(times) != total {
+		t.Fatalf("%d sending times, want %d", len(times), total)
+	}
+	slices.SortFunc(times, time.Time.Compare)
+	for i, at := range times {
+		if off := at.Sub(began) - time.Duration(i)*time.Second; off < -100*time.Millisecond || off > 900*time.Millisecond {
+			t.Errorf("message %d is sent after %v, want about %ds", i, at.Sub(began), i)
+		}
+	}
+}
+
+func TestQuietTimeIsNotSavedUp(t *testing.T) {
+	db := testdb.New(t)
+	enqueue(t, db, smsTo(addUsers(t, db, 3)))
+	timePassesForChannels(t, db, time.Hour)
+
+	r := request(delivery.SMS, 3)
+	r.Gap = time.Second
+	got, err := NewDeliveryStore(db).Claim(t.Context(), r)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("Claim() = %+v, %v, want 3 messages", got, err)
+	}
+	for i, m := range got {
+		if off := time.Until(m.SendAt) - time.Duration(i)*time.Second; off < -900*time.Millisecond || off > 100*time.Millisecond {
+			t.Errorf("message %d is sent in %v, want about %ds", i, time.Until(m.SendAt), i)
+		}
+	}
+}
+
+func TestNothingIsTakenTooFarAhead(t *testing.T) {
+	db := testdb.New(t)
+	enqueue(t, db, smsTo(addUsers(t, db, 20)))
+	r := request(delivery.SMS, 10)
+	r.Gap = time.Second
+	store := NewDeliveryStore(db)
+	if got, err := store.Claim(t.Context(), r); err != nil || len(got) != 10 {
+		t.Fatalf("Claim() = %d messages, %v, want 10", len(got), err)
+	}
+	if got, err := store.Claim(t.Context(), r); err != nil || len(got) != 0 {
+		t.Errorf("Claim() = %d messages, %v, want none, because the next time is in 10 seconds", len(got), err)
+	}
+	timePassesForChannels(t, db, 9500*time.Millisecond)
+	if got, err := store.Claim(t.Context(), r); err != nil || len(got) != 10 {
+		t.Errorf("Claim() = %d messages, %v, want 10 again", len(got), err)
+	}
+}
+
+func TestEmptyQueueUsesNoSendingTimes(t *testing.T) {
+	db := testdb.New(t)
+	r := request(delivery.SMS, 10)
+	r.Gap = time.Minute
+	store := NewDeliveryStore(db)
+	if _, err := store.Claim(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	enqueue(t, db, smsTo(addUsers(t, db, 1)))
+	if got, err := store.Claim(t.Context(), r); err != nil || len(got) != 1 {
+		t.Errorf("Claim() = %+v, %v, want the message right away", got, err)
+	}
+}
+
+func TestPauseHoldsOneChannel(t *testing.T) {
+	db := testdb.New(t)
+	users := addUsers(t, db, 3)
+	enqueue(t, db, append(smsTo(users),
+		delivery.NewMessage{UserID: users[0], Channel: delivery.Email, Subject: "Konu", Body: "Selam"}))
+	store := NewDeliveryStore(db)
+	waiting := claimOne(t, db)
+	if paused(t, store, waiting) {
+		t.Error("paused before the pause")
+	}
+
+	for _, d := range []time.Duration{30 * time.Second, time.Second} { // the shorter one changes nothing
+		if err := store.PauseChannel(t.Context(), delivery.SMS, d); err != nil {
+			t.Fatalf("PauseChannel() error = %v", err)
+		}
+	}
+
+	timePassesForChannels(t, db, 28*time.Second)
+	if got := claim(t, db, delivery.SMS, 1); len(got) != 0 {
+		t.Errorf("claimed %+v after 28 of 30 seconds", got)
+	}
+	if !paused(t, store, waiting) {
+		t.Error("a message that was already taken isn't paused")
+	}
+	probe := waiting
+	probe.Probe = true
+	if !paused(t, store, probe) {
+		t.Error("a probe ignores the pause")
+	}
+	email := claim(t, db, delivery.Email, 1)
+	if len(email) != 1 || paused(t, store, email[0]) {
+		t.Errorf("claimed emails = %+v, want one that isn't paused", email)
+	}
+
+	timePassesForChannels(t, db, 3*time.Second)
+	if paused(t, store, waiting) {
+		t.Error("still paused after 31 seconds")
+	}
+	if got := claim(t, db, delivery.SMS, 2); len(got) != 2 {
+		t.Errorf("claimed %d messages after the pause, want 2", len(got))
+	}
+}
+
+func TestStoppedChannelTriesOneMessage(t *testing.T) {
+	db := testdb.New(t)
+	users := addUsers(t, db, 10)
+	enqueue(t, db, append(smsTo(users),
+		delivery.NewMessage{UserID: users[0], Channel: delivery.Email, Subject: "Konu", Body: "Selam"}))
+	store := NewDeliveryStore(db)
+	waiting := claimOne(t, db)
+	if waiting.Probe {
+		t.Error("a probe on a channel that works")
+	}
+	if err := store.StopChannel(t.Context(), delivery.SMS, 10*time.Second); err != nil {
+		t.Fatalf("StopChannel() error = %v", err)
+	}
+
+	if got := claim(t, db, delivery.SMS, 5); len(got) != 0 {
+		t.Errorf("claimed %+v right after stopping", got)
+	}
+	if !paused(t, store, waiting) {
+		t.Error("a message that was already taken isn't held back")
+	}
+	if got := claim(t, db, delivery.Email, 5); len(got) != 1 || got[0].Probe {
+		t.Errorf("claimed emails = %+v, want a normal one", got)
+	}
+
+	for range 2 { // the first probe fails, or its worker crashes
+		timePassesForChannels(t, db, 11*time.Second)
+		probe := claim(t, db, delivery.SMS, 5)
+		if len(probe) != 1 || !probe[0].Probe || paused(t, store, probe[0]) {
+			t.Fatalf("claimed %+v after 11 seconds, want one probe that may be sent", probe)
+		}
+		if got := claim(t, db, delivery.SMS, 5); len(got) != 0 {
+			t.Errorf("claimed %+v while another worker is trying", got)
+		}
+	}
+	if !paused(t, store, waiting) {
+		t.Error("other messages may be sent during a probe")
+	}
+
+	if err := store.RestartChannel(t.Context(), delivery.SMS); err != nil {
+		t.Fatalf("RestartChannel() error = %v", err)
+	}
+	if got := claim(t, db, delivery.SMS, 5); len(got) != 5 || got[0].Probe {
+		t.Errorf("claimed %+v after the restart, want 5 normal messages", got)
+	}
+	if paused(t, store, waiting) {
+		t.Error("still held back after the restart")
+	}
+}
+
+// A 429 from another message may arrive during a probe.
+func TestRestartKeepsThePause(t *testing.T) {
+	db := testdb.New(t)
+	enqueue(t, db, smsTo(addUsers(t, db, 1)))
+	store := NewDeliveryStore(db)
+	for _, err := range []error{
+		store.StopChannel(t.Context(), delivery.SMS, 0),
+		store.PauseChannel(t.Context(), delivery.SMS, time.Minute),
+		store.RestartChannel(t.Context(), delivery.SMS),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := claim(t, db, delivery.SMS, 1); len(got) != 0 {
+		t.Errorf("claimed %+v during the pause", got)
 	}
 }
 
@@ -314,10 +517,25 @@ func enqueue(t *testing.T, db *gorm.DB, messages []delivery.NewMessage) {
 	}
 }
 
-// claim lets the worker keep the messages for a minute.
+// request lets the worker keep the messages for a minute, without a speed limit.
+func request(channel delivery.Channel, limit int) delivery.ClaimRequest {
+	return delivery.ClaimRequest{
+		Channel: channel, Limit: limit, Lease: time.Minute, MaxAhead: time.Second, ProbeEvery: 10 * time.Second,
+	}
+}
+
+func paused(t *testing.T, store *DeliveryStore, m delivery.Message) bool {
+	t.Helper()
+	got, err := store.Paused(t.Context(), m)
+	if err != nil {
+		t.Fatalf("Paused() error = %v", err)
+	}
+	return got
+}
+
 func claim(t *testing.T, db *gorm.DB, channel delivery.Channel, limit int) []delivery.Message {
 	t.Helper()
-	messages, err := NewDeliveryStore(db).Claim(t.Context(), channel, limit, time.Minute)
+	messages, err := NewDeliveryStore(db).Claim(t.Context(), request(channel, limit))
 	if err != nil {
 		t.Fatalf("Claim() error = %v", err)
 	}
@@ -344,6 +562,17 @@ func finish(t *testing.T, db *gorm.DB, m delivery.Message, r delivery.Result) {
 func timePasses(t *testing.T, db *gorm.DB, d time.Duration) {
 	t.Helper()
 	err := db.Exec("UPDATE messages SET next_attempt_at = next_attempt_at - make_interval(secs => ?)", d.Seconds()).Error
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// timePassesForChannels moves the sending times and the pauses back.
+func timePassesForChannels(t *testing.T, db *gorm.DB, d time.Duration) {
+	t.Helper()
+	err := db.Exec(`UPDATE channels SET next_send_at = next_send_at - make_interval(secs => @s),
+		paused_until = paused_until - make_interval(secs => @s),
+		next_probe_at = next_probe_at - make_interval(secs => @s)`, map[string]any{"s": d.Seconds()}).Error
 	if err != nil {
 		t.Fatal(err)
 	}

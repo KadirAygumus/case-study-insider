@@ -59,20 +59,54 @@ func (s *DeliveryStore) Enqueue(ctx context.Context, campaignID int64, messages 
 	return nil
 }
 
-// Claim takes the next messages that are due. No other worker gets them until the
-// lease ends. If this worker crashes, another one can take them after that.
-func (s *DeliveryStore) Claim(ctx context.Context, channel delivery.Channel, limit int, lease time.Duration) ([]delivery.Message, error) {
+// Claim takes the next messages that are due and reserves their sending times. No
+// other worker gets them until the lease ends. If this worker crashes, another one
+// can take them after that.
+func (s *DeliveryStore) Claim(ctx context.Context, r delivery.ClaimRequest) ([]delivery.Message, error) {
 	claim := rand.Text()
 	var rows []models.Message
+	var first time.Time // when the first message may be sent, on this worker's clock
+	var probe bool
 
-	// The rows stay locked until the transaction ends, so nobody can take them
-	// between the two steps.
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 1. Find the next messages. SKIP LOCKED passes over those that another
-		// worker is taking right now. A message that is still "sending" when it is
-		// due belongs to a worker that crashed or is too slow.
+		// 1. Lock the channel, so that no two workers get the same sending times.
+		var channel models.Channel
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&channel, "name = ?", r.Channel).Error; err != nil {
+			return err
+		}
+		// Read after the lock, because waiting for it takes time. now() would be the
+		// start of the transaction.
+		var now time.Time
+		if err := tx.Raw("SELECT clock_timestamp()").Scan(&now).Error; err != nil {
+			return err
+		}
+		here := time.Now()
+
+		// 2. See whether the channel may send, and from when.
+		if now.Before(channel.PausedUntil) {
+			return nil
+		}
+		limit := r.Limit
+		if channel.NextProbeAt != nil {
+			if now.Before(*channel.NextProbeAt) {
+				return nil
+			}
+			probe, limit = true, 1
+		}
+		start := channel.NextSendAt
+		if start.Before(now) {
+			start = now
+		}
+		if start.Sub(now) > r.MaxAhead {
+			return nil
+		}
+		first = here.Add(start.Sub(now))
+
+		// 3. Find the next messages. SKIP LOCKED passes over those whose result is
+		// being saved right now. A message that is still "sending" when it is due
+		// belongs to a worker that crashed or is too slow.
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
-			Where("channel = ?", channel).
+			Where("channel = ?", r.Channel).
 			Where("status IN ?", []delivery.Status{delivery.Queued, delivery.Sending}).
 			Where("next_attempt_at <= now()").
 			Order("next_attempt_at, id").
@@ -82,17 +116,28 @@ func (s *DeliveryStore) Claim(ctx context.Context, channel delivery.Channel, lim
 			return err
 		}
 
-		// 2. Mark them as taken by this worker.
+		// 4. Mark them as taken by this worker.
 		ids := make([]int64, len(rows))
 		for i, row := range rows {
 			ids[i] = row.ID
 		}
-		return tx.Model(&models.Message{}).Where("id IN ?", ids).Updates(map[string]any{
+		err = tx.Model(&models.Message{}).Where("id IN ?", ids).Updates(map[string]any{
 			"status":          delivery.Sending,
 			"claim":           claim,
 			"attempts":        gorm.Expr("attempts + 1"),
-			"next_attempt_at": fromNow(lease),
+			"next_attempt_at": fromNow(r.Lease),
 		}).Error
+		if err != nil {
+			return err
+		}
+
+		// 5. Reserve their sending times.
+		changes := map[string]any{"next_send_at": start.Add(time.Duration(len(rows)) * r.Gap)}
+		if probe {
+			// Nobody else tries until then, even if this worker crashes.
+			changes["next_probe_at"] = now.Add(r.ProbeEvery)
+		}
+		return tx.Model(&channel).Updates(changes).Error
 	})
 	if err != nil {
 		return nil, fmt.Errorf("take messages: %w", err)
@@ -109,6 +154,8 @@ func (s *DeliveryStore) Claim(ctx context.Context, channel delivery.Channel, lim
 			Attempt:  row.Attempts + 1,
 			Claim:    claim,
 			QueuedAt: row.CreatedAt,
+			SendAt:   first.Add(time.Duration(i) * r.Gap),
+			Probe:    probe,
 		}
 	}
 	return messages, nil
@@ -156,4 +203,39 @@ func (s *DeliveryStore) Recipient(ctx context.Context, userID int64) (delivery.R
 		SMSOptIn:   user.SMSOptIn,
 		EmailOptIn: user.EmailOptIn,
 	}, nil
+}
+
+// Paused is asked right before sending, so that a pause also reaches messages that
+// were already taken.
+func (s *DeliveryStore) Paused(ctx context.Context, m delivery.Message) (bool, error) {
+	var paused int64
+	err := s.db.WithContext(ctx).Model(&models.Channel{}).
+		Where("name = ?", m.Channel).
+		Where("paused_until > now() OR (next_probe_at IS NOT NULL AND NOT ?)", m.Probe).
+		Count(&paused).Error
+	if err != nil {
+		return false, fmt.Errorf("read pause: %w", err)
+	}
+	return paused > 0, nil
+}
+
+func (s *DeliveryStore) PauseChannel(ctx context.Context, channel delivery.Channel, d time.Duration) error {
+	return s.changeChannel(ctx, channel, "paused_until", gorm.Expr("GREATEST(paused_until, ?)", fromNow(d)))
+}
+
+func (s *DeliveryStore) StopChannel(ctx context.Context, channel delivery.Channel, probeIn time.Duration) error {
+	return s.changeChannel(ctx, channel, "next_probe_at", fromNow(probeIn))
+}
+
+// RestartChannel doesn't end a pause after a 429.
+func (s *DeliveryStore) RestartChannel(ctx context.Context, channel delivery.Channel) error {
+	return s.changeChannel(ctx, channel, "next_probe_at", nil)
+}
+
+func (s *DeliveryStore) changeChannel(ctx context.Context, channel delivery.Channel, column string, value any) error {
+	err := s.db.WithContext(ctx).Model(&models.Channel{}).Where("name = ?", channel).Update(column, value).Error
+	if err != nil {
+		return fmt.Errorf("change channel %s: %w", channel, err)
+	}
+	return nil
 }
