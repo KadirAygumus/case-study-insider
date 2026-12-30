@@ -26,7 +26,7 @@ func NewCampaignStore(db *gorm.DB) *CampaignStore {
 	return &CampaignStore{db: db}
 }
 
-func (s *CampaignStore) Create(ctx context.Context, d campaign.Details) (campaign.Campaign, error) {
+func (s *CampaignStore) Create(ctx context.Context, key string, d campaign.Details) (campaign.Campaign, error) {
 	rule, err := ruleAsJSON(d.Rule)
 	if err != nil {
 		return campaign.Campaign{}, err
@@ -39,10 +39,22 @@ func (s *CampaignStore) Create(ctx context.Context, d campaign.Details) (campaig
 		EmailSubject: draft.EmailSubject,
 		EmailBody:    draft.EmailBody,
 	}
-	// The table fills in the version and the date, and Returning reads them.
-	err = s.db.WithContext(ctx).Clauses(clause.Returning{}).Omit("Version", "CreatedAt").Create(&row).Error
-	if err != nil {
-		return campaign.Campaign{}, fmt.Errorf("save campaign: %w", err)
+	if key != "" {
+		row.SaveKey = &key
+	}
+	// The table fills in the version and the date, and Returning reads them. The key is
+	// checked in the same step, so two saves at the same time make one draft.
+	sameKey := clause.OnConflict{Columns: []clause.Column{{Name: "save_key"}}, DoNothing: true}
+	created := s.db.WithContext(ctx).Clauses(sameKey, clause.Returning{}).Omit("Version", "CreatedAt").Create(&row)
+	if created.Error != nil {
+		return campaign.Campaign{}, fmt.Errorf("save campaign: %w", created.Error)
+	}
+	if created.RowsAffected == 0 {
+		var earlier models.Campaign
+		if err := s.db.WithContext(ctx).Where("save_key = ?", key).Take(&earlier).Error; err != nil {
+			return campaign.Campaign{}, fmt.Errorf("read the campaign that was saved before: %w", err)
+		}
+		return newCampaign(earlier)
 	}
 	return newCampaign(row)
 }

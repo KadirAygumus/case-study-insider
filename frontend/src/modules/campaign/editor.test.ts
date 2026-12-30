@@ -39,7 +39,7 @@ test('the first save creates a campaign and the next one updates it', async () =
   editor.edit({ sms: 'Selam!' })
   await editor.save()
 
-  expect(api.create).toHaveBeenCalledExactlyOnceWith(campaign)
+  expect(api.create).toHaveBeenCalledExactlyOnceWith(campaign, expect.any(String))
   expect(vi.mocked(api.update).mock.calls).toEqual([
     [7, 1, { ...campaign, sms: 'Selam' }],
     [7, 2, { ...campaign, sms: 'Selam!' }],
@@ -52,7 +52,7 @@ test("a channel that isn't used sends no text, but the page remembers it", async
   editor.edit({ channels: 'sms_only' })
   expect(editor.current.value).toEqual({ ...campaign, channels: 'sms_only', email_subject: '', email_body: '' })
   await editor.save()
-  expect(api.create).toHaveBeenCalledWith(editor.current.value)
+  expect(api.create).toHaveBeenCalledWith(editor.current.value, expect.any(String))
   editor.edit({ channels: 'email_only' })
   expect(editor.current.value).toEqual({ ...campaign, channels: 'email_only', sms: '' })
   editor.edit({ channels: 'both' })
@@ -221,4 +221,53 @@ test('after a lost connection the same version can be approved again', async () 
 
   expect(approve.mock.calls).toEqual([[7, 4], [7, 4]])
   expect([editor.approved.value, editor.problem.value]).toEqual([true, null])
+})
+
+/** Saves the draft, but the first answer gets lost. Like the backend, one key is one draft. */
+function losesFirstAnswer() {
+  const drafts = new Map<string, SavedCampaign>()
+  let calls = 0
+  const create = vi.fn<CampaignApi['create']>(async (c, key) => {
+    if (!drafts.has(key)) drafts.set(key, saved(1, { ...c, id: 7 + drafts.size }))
+    if (++calls === 1) throw new ApiError(0, "the server can't be reached")
+    return drafts.get(key)!
+  })
+  return { drafts, ...start({ create }) }
+}
+
+test('saving again after a lost answer makes no second draft', async () => {
+  const { drafts, api, editor } = losesFirstAnswer()
+  editor.show(campaign)
+  await editor.save()
+  expect(editor.id.value).toBeNull()
+  await editor.save()
+
+  expect([drafts.size, editor.id.value, editor.unsaved.value]).toEqual([1, 7, false])
+  expect(api.update).not.toHaveBeenCalled()
+})
+
+test('an edit after a lost answer is saved too', async () => {
+  const { drafts, api, editor } = losesFirstAnswer()
+  editor.show(campaign)
+  await editor.save()
+  editor.edit({ sms: 'Selam' })
+  await editor.save()
+
+  expect(drafts.size).toBe(1)
+  expect(api.update).toHaveBeenCalledExactlyOnceWith(7, 1, { ...campaign, sms: 'Selam' })
+  expect([editor.unsaved.value, editor.problem.value]).toEqual([false, null])
+  editor.edit({ sms: 'Selam!' })
+  await editor.save()
+  expect(api.update).toHaveBeenLastCalledWith(7, 2, { ...campaign, sms: 'Selam!' })
+})
+
+test('after starting over, the same words are another campaign', async () => {
+  const { drafts, editor } = losesFirstAnswer()
+  editor.show(campaign)
+  await editor.save()
+  editor.startOver()
+  editor.show(campaign)
+  await editor.save()
+
+  expect([drafts.size, editor.id.value]).toEqual([2, 8])
 })

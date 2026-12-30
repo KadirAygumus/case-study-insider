@@ -12,7 +12,11 @@ export const SavedCampaign = Campaign.extend({
 export type SavedCampaign = z.infer<typeof SavedCampaign>
 
 export type CampaignApi = {
-  create: (campaign: Campaign) => Promise<SavedCampaign>
+  /**
+   * Repeating it with the same key makes no second draft. The answer is then what was
+   * saved the first time, which can be older than the campaign sent now.
+   */
+  create: (campaign: Campaign, key: string) => Promise<SavedCampaign>
   update: (id: number, version: number, campaign: Campaign) => Promise<SavedCampaign>
   load: (id: number) => Promise<SavedCampaign>
   /** Repeating it for the same version is safe: nobody gets a message twice. */
@@ -20,7 +24,7 @@ export type CampaignApi = {
 }
 
 export const campaignApi: CampaignApi = {
-  create: (campaign) => post('/campaigns', campaign, SavedCampaign),
+  create: (campaign, key) => post('/campaigns', campaign, SavedCampaign, { 'Idempotency-Key': key }),
   update: (id, version, campaign) => put(`/campaigns/${id}`, { version, ...campaign }, SavedCampaign),
   load: (id) => get(`/campaigns/${id}`, SavedCampaign),
   approve: (id, version) => post(`/campaigns/${id}/approve`, { version }, SavedCampaign),

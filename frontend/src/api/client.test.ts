@@ -20,6 +20,13 @@ test('sends JSON to the API and returns its answer', async () => {
   expect(fetch).toHaveBeenCalledWith('/api/segments/preview', expect.objectContaining({ method: 'POST', body: '{"conditions":[]}' }))
 })
 
+test('can send extra headers', async () => {
+  answer('{"matched":187}')
+  await post('/x', {}, Count, { 'Idempotency-Key': 'key-1' })
+
+  expect(vi.mocked(fetch).mock.lastCall?.[1]?.headers).toEqual({ 'Content-Type': 'application/json', 'Idempotency-Key': 'key-1' })
+})
+
 test('reads without a body and replaces with PUT', async () => {
   answer('{"matched":187}')
   await get('/campaigns/1', Count)

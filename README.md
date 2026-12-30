@@ -72,7 +72,7 @@ curl http://localhost:8081/messages -H 'Idempotency-Key: test-1' -d '{"channel":
 
 It returns `{"status":"accepted"}`. No real message is sent. Repeating it with the same key gives the same answer without sending again. About one in ten messages goes wrong on purpose, and `.env.example` has the settings for that.
 
-Save the campaign on your screen as a draft. The answer has its `id` and `version`:
+Save the campaign on your screen as a draft. The answer has its `id` and `version`. Every save like this makes a new draft. To repeat one safely, send an `Idempotency-Key` header, as the web page does: the same key always gives the same draft.
 
 ```bash
 curl http://localhost:8080/campaigns -d '{"rule": {"conditions": [{"field": "city", "op": "in", "values": ["İstanbul"]}, {"field": "cart_add", "op": "within_days", "days": 30}, {"field": "purchase", "op": "not_within_days", "days": 30}]}, "channels": "sms_only", "sms": "Merhaba {{first_name}}, sepetindekiler seni özledi!"}'
@@ -179,7 +179,7 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 - The automated tests use a fake Claude API. The real Claude got the 12 example requests right in both runs so far, but it can answer differently each time. The checks can't judge the tone, and they only find invented promises that have a number, a link or a common phrase about time.
 - The API has no login, so anyone who can reach it can count people and prepare campaigns.
 - If someone withdraws their consent in the milliseconds between our last check and the sending, they still get the message.
-- Nobody gets a message twice, because the mock provider recognizes a repeated key. With a real provider that has no such keys, a dropped connection would leave a choice between sending twice and not sending at all.
+- Nobody gets the message of a campaign twice, because the mock provider recognizes a repeated key. Two campaigns with the same text are separate, so someone in both audiences gets both. With a real provider that has no such keys, a dropped connection would leave a choice between sending twice and not sending at all.
 - With letters such as ş, ğ and ı, a single SMS holds only 70 characters. Our limit is 160, as the case asks, so a longer text goes out in up to 3 parts, which costs more. The app doesn't warn about that.
 - The mock provider counts its limit in memory, so only one copy of it can run.
 - Ports 3000, 8080 and 8081 are fixed in `docker-compose.yml`.

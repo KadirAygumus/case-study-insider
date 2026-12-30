@@ -37,7 +37,9 @@ var (
 
 // Store is what this module needs from the database.
 type Store interface {
-	Create(ctx context.Context, d Details) (Campaign, error)
+	// Create saves a new draft. If the key was used before, it changes nothing and
+	// returns the campaign that was saved then. An empty key is never the same.
+	Create(ctx context.Context, key string, d Details) (Campaign, error)
 	// Update only changes a draft that still has this version. It returns
 	// ErrNotFound, ErrChanged or ErrApproved otherwise.
 	Update(ctx context.Context, id int64, version int, d Details) (Campaign, error)

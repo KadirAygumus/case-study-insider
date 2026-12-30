@@ -38,8 +38,8 @@ func (f *fakeCampaigns) answer(call string, d campaign.Details) (campaign.Campai
 		CreatedAt: time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC), ApprovedAt: f.approved}, nil
 }
 
-func (f *fakeCampaigns) Create(_ context.Context, d campaign.Details) (campaign.Campaign, error) {
-	return f.answer("create", d)
+func (f *fakeCampaigns) Create(_ context.Context, key string, d campaign.Details) (campaign.Campaign, error) {
+	return f.answer("create "+key, d)
 }
 
 func (f *fakeCampaigns) Update(_ context.Context, id int64, version int, d campaign.Details) (campaign.Campaign, error) {
@@ -68,7 +68,7 @@ func TestDraftIsSavedEditedAndRead(t *testing.T) {
 	store.details = checkedDetails(t)
 	checkResponse(t, send(store, http.MethodGet, "/campaigns/12", ""), http.StatusOK, savedDraft)
 
-	if got := strings.Join(store.calls, ", "); got != "create, update 12 version 2, get 12" {
+	if got := strings.Join(store.calls, ", "); got != "create , update 12 version 2, get 12" {
 		t.Errorf("calls = %s", got)
 	}
 }
@@ -146,4 +146,25 @@ func checkedDetails(t *testing.T) campaign.Details {
 		t.Fatal(err)
 	}
 	return details
+}
+
+func TestSavePassesOnItsKey(t *testing.T) {
+	for _, tt := range []struct {
+		key    string
+		status int
+		calls  string
+	}{
+		{"key-1", http.StatusCreated, "create key-1"},
+		{strings.Repeat("k", 100), http.StatusCreated, "create " + strings.Repeat("k", 100)},
+		{strings.Repeat("k", 101), http.StatusBadRequest, ""},
+	} {
+		store := &fakeCampaigns{}
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/campaigns", strings.NewReader(`{`+draftFields+`}`))
+		req.Header.Set("Idempotency-Key", tt.key)
+		New(Parts{Campaigns: store}).ServeHTTP(rec, req)
+		if got := strings.Join(store.calls, ", "); rec.Code != tt.status || got != tt.calls {
+			t.Errorf("%d characters: status %d, calls %q, want %d and %q", len(tt.key), rec.Code, got, tt.status, tt.calls)
+		}
+	}
 }

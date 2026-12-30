@@ -13,4 +13,5 @@ type Campaign struct {
 	EmailBody    string
 	CreatedAt    time.Time
 	ApprovedAt   *time.Time
+	SaveKey      *string // nil when it was saved without a key
 }

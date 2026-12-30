@@ -21,7 +21,7 @@ func TestCampaignIsSavedCompletely(t *testing.T) {
 	store := NewCampaignStore(testdb.New(t))
 	details := checked(t, "Bursa", emailDraft)
 
-	created, err := store.Create(t.Context(), details)
+	created, err := store.Create(t.Context(), "", details)
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
@@ -135,7 +135,7 @@ func TestOnlyOneOfTwoEditsWins(t *testing.T) {
 
 func create(t *testing.T, store *CampaignStore) campaign.Campaign {
 	t.Helper()
-	c, err := store.Create(t.Context(), checked(t, "Bursa", emailDraft))
+	c, err := store.Create(t.Context(), "", checked(t, "Bursa", emailDraft))
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
@@ -156,4 +156,65 @@ func checked(t *testing.T, city string, draft content.Draft) campaign.Details {
 		t.Fatal(err)
 	}
 	return campaign.Details{Rule: rule, Content: checkedContent}
+}
+
+// The page repeats a save when it got no answer. A second draft could be approved too,
+// and then everyone would get the message twice.
+func TestSavingAgainWithTheSameKeyReturnsTheSameDraft(t *testing.T) {
+	db := testdb.New(t)
+	store := NewCampaignStore(db)
+	first, err := store.Create(t.Context(), "key-1", checked(t, "Bursa", emailDraft))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var tabs sync.WaitGroup
+	for range 8 {
+		tabs.Go(func() {
+			// The marketer may have edited it in the meantime, but this isn't an edit.
+			again, err := store.Create(t.Context(), "key-1", checked(t, "Ankara", emailDraft))
+			if err != nil || again.ID != first.ID || again.Version != 1 || again.Rule.Conditions()[0].Values[0] != "Bursa" {
+				t.Errorf("Create() with the same key = %+v, %v, want the first draft", again, err)
+			}
+		})
+	}
+	tabs.Wait()
+
+	other, err := store.Create(t.Context(), "key-2", checked(t, "Bursa", emailDraft))
+	if err != nil || other.ID == first.ID {
+		t.Errorf("Create() with another key = %+v, %v, want a new draft", other, err)
+	}
+	if again, err := store.Create(t.Context(), "key-2", checked(t, "Bursa", emailDraft)); err != nil || again.ID != other.ID {
+		t.Errorf("Create() with the second key again = %+v, %v, want campaign %d", again, err, other.ID)
+	}
+	// Without a key, every save is a new draft.
+	if a, b := create(t, store), create(t, store); a.ID == b.ID {
+		t.Errorf("two saves without a key are both campaign %d", a.ID)
+	}
+	var rows int64
+	if err := db.Table("campaigns").Count(&rows).Error; err != nil || rows != 4 {
+		t.Errorf("%d campaigns, %v, want 4", rows, err)
+	}
+}
+
+func TestSavesAtTheSameTimeMakeOneDraft(t *testing.T) {
+	store := NewCampaignStore(testdb.New(t))
+	details := checked(t, "Bursa", emailDraft)
+	ids := make([]int64, 8)
+	var saves sync.WaitGroup
+	for i := range ids {
+		saves.Go(func() {
+			c, err := store.Create(t.Context(), "key", details)
+			if err != nil {
+				t.Errorf("Create() error = %v", err)
+			}
+			ids[i] = c.ID
+		})
+	}
+	saves.Wait()
+	for _, id := range ids {
+		if id == 0 || id != ids[0] {
+			t.Fatalf("campaigns %v, want the same one every time", ids)
+		}
+	}
 }

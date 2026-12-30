@@ -20,8 +20,9 @@ export function get<Answer>(path: string, expected: z.ZodType<Answer>): Promise<
   return send(path, { method: 'GET', signal: AbortSignal.timeout(readTimeoutMs) }, expected)
 }
 
-export function post<Answer>(path: string, body: unknown, expected: z.ZodType<Answer>): Promise<Answer> {
-  return send(path, { method: 'POST', ...asJSON(body) }, expected)
+export function post<Answer>(path: string, body: unknown, expected: z.ZodType<Answer>, headers: Record<string, string> = {}): Promise<Answer> {
+  const request = asJSON(body)
+  return send(path, { method: 'POST', ...request, headers: { ...request.headers, ...headers } }, expected)
 }
 
 export function put<Answer>(path: string, body: unknown, expected: z.ZodType<Answer>): Promise<Answer> {

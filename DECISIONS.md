@@ -502,3 +502,17 @@ The chat says what the AI is doing, and the texts grow in the place where the ca
 **A new message takes the place of the running one,** so the marketer doesn't have to wait to correct a mistake. The old message stays in the chat, marked as stopped. The alternative was to block the chat until the answer is there.
 
 **What we give up:** the AI doesn't know the stopped message. Someone who adds "Ankara too" while their first request is still running has to write the whole request again.
+
+## 33. Saving again after a lost answer
+
+When a new draft was saved but the answer got lost, saving again made a second draft. If someone approved both, people got the same message twice.
+
+**The page sends a random key with every new draft,** as an `Idempotency-Key` header. The database has a unique column for it, so the same key always gives the same draft. "Start over" makes a new key. The app uses the same idea towards the SMS and email provider.
+
+**The key isn't an edit.** Repeating a save with other texts returns the first draft unchanged. The page notices that and then saves the new texts as a normal edit. The alternative was to overwrite the draft, but then a late repeat could undo a newer edit.
+
+**Alternative:** refusing a draft with the same content as another one. But two equal campaigns can be meant that way, for example a reminder a week later.
+
+**When the connection drops during a save,** the page says that it doesn't know whether it worked, and that saving again is safe.
+
+**What we give up:** the key is only in the open page. After a reload, the marketer writes a new campaign, and a draft whose answer got lost stays in the database unused.

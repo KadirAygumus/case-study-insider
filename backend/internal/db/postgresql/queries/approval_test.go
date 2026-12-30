@@ -208,7 +208,7 @@ func TestEditDuringApproval(t *testing.T) {
 // createDraft is for people in Bursa who bought nothing in the last 30 days.
 func createDraft(t *testing.T, db *gorm.DB, draft content.Draft) campaign.Campaign {
 	t.Helper()
-	c, err := NewCampaignStore(db).Create(t.Context(), checked(t, "Bursa", draft))
+	c, err := NewCampaignStore(db).Create(t.Context(), "", checked(t, "Bursa", draft))
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}

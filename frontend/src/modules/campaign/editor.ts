@@ -17,6 +17,8 @@ export function useEditor(api: CampaignApi = campaignApi) {
 
   // Goes up when the marketer starts over, so that an old answer is ignored.
   let session = 0
+  // Stays the same until the marketer starts over, so that saving again makes no second draft.
+  let key = newKey()
 
   /** The campaign as the backend accepts it. */
   const current = computed(() => campaign.value && onlyUsedTexts(campaign.value))
@@ -40,9 +42,16 @@ export function useEditor(api: CampaignApi = campaignApi) {
     if (!content || busy.value || approved.value || Object.keys(mistakes.value).length > 0) return
     await run('save', async () => {
       const old = saved.value
-      const answer = await (old ? api.update(old.id, old.version, content) : api.create(content))
+      const answer = await (old ? api.update(old.id, old.version, content) : create(content))
       return () => remember(answer, content)
     })
+  }
+
+  async function create(content: Campaign) {
+    const answer = await api.create(content, key)
+    // An earlier save did arrive, and the marketer has edited the campaign since then.
+    const isOlder = JSON.stringify(Campaign.parse(answer)) !== JSON.stringify(content)
+    return isOlder ? api.update(answer.id, answer.version, content) : answer
   }
 
   async function load(id: number) {
@@ -69,6 +78,7 @@ export function useEditor(api: CampaignApi = campaignApi) {
 
   function startOver() {
     session++
+    key = newKey()
     campaign.value = null
     saved.value = null
     problem.value = null
@@ -97,4 +107,9 @@ export function useEditor(api: CampaignApi = campaignApi) {
   }
 
   return { campaign, current, id, mistakes, approved, unsaved, busy, problem, show, edit, save, load, approve, startOver }
+}
+
+/** Not crypto.randomUUID, which browsers only allow on localhost and with HTTPS. */
+function newKey(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }

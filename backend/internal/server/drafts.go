@@ -13,6 +13,9 @@ import (
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 )
 
+// maxKeyLength is far more than a random key needs.
+const maxKeyLength = 100
+
 type draftRequest struct {
 	Rule json.RawMessage `json:"rule"`
 	content.Draft
@@ -34,8 +37,14 @@ type campaignResponse struct {
 	ApprovedAt *time.Time `json:"approved_at"`
 }
 
+// createCampaign can be repeated safely with the same Idempotency-Key. The answer is
+// then the draft from the first time, even when this request has other texts.
 func createCampaign(store campaign.Store) echo.HandlerFunc {
 	return func(c *echo.Context) error {
+		key := c.Request().Header.Get("Idempotency-Key")
+		if len(key) > maxKeyLength {
+			return sendError(c, http.StatusBadRequest, "the Idempotency-Key is too long")
+		}
 		var request draftRequest
 		if status, err := readJSON(c, maxCampaignKB, &request); err != nil {
 			return sendError(c, status, err.Error())
@@ -44,7 +53,7 @@ func createCampaign(store campaign.Store) echo.HandlerFunc {
 		if err != nil {
 			return sendError(c, http.StatusBadRequest, err.Error())
 		}
-		saved, err := store.Create(c.Request().Context(), details)
+		saved, err := store.Create(c.Request().Context(), key, details)
 		if err != nil {
 			return sendCampaignError(c, err)
 		}
