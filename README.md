@@ -4,7 +4,7 @@ Case study: AI Native - Software Engineer.
 
 A tool that turns a marketer's plain-language request into an SMS and email campaign. Claude proposes the audience and the messages, a person approves them, and a queue sends them to a mock provider. See [docs/PROJECT.md](docs/PROJECT.md) for the full requirements.
 
-**Status:** in progress. The backend is complete: composing with Claude or a mock LLM, saving, approving, sending and the delivery status. The web page can turn a request into a campaign, edit it, save it as a draft, approve it and show live how the sending goes.
+**Status:** in progress. The backend is complete: composing with Claude or a mock LLM, saving, approving, sending and the delivery status. The web page can turn a request into a campaign, show the texts while the AI writes them, edit it, save it as a draft, approve it and show live how the sending goes.
 
 ## Run it
 

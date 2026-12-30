@@ -1,6 +1,8 @@
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 
-import { ComposeAnswer } from './api'
+import { ApiError } from '@/api/client'
+
+import { compose, ComposeAnswer, type Update } from './api'
 
 const proposal = {
   rule: { conditions: [{ field: 'city', op: 'in', values: ['İstanbul'], days: 0 }] },
@@ -22,4 +24,33 @@ test('accepts a question or a proposal, but not an empty answer', () => {
 test("refuses a campaign the page can't show", () => {
   expect(fits({ llm: 'mock', question: '', proposal: { ...proposal, channels: 'fax' } })).toBe(false)
   expect(fits({ llm: 'mock', question: '', proposal: { ...proposal, reach: { matched: 187 } } })).toBe(false)
+})
+
+const texts = { sms: 'Mer', email_subject: '', email_body: '' }
+const result = { llm: 'mock', question: '', proposal }
+
+afterEach(() => void vi.unstubAllGlobals())
+
+async function composeFrom(...lines: unknown[]) {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(lines.map((line) => JSON.stringify(line) + '\n').join(''))))
+  const updates: Update[] = []
+  const request = { request: 'x', answers: [], campaign: null }
+  const answer = await compose(request, (update) => updates.push(update), new AbortController().signal)
+  return { answer, updates }
+}
+
+test('shows every step and returns the last line', async () => {
+  expect(await composeFrom({ type: 'thinking' }, { type: 'counting' }, { type: 'writing', texts }, { type: 'result', result })).toEqual({
+    answer: result,
+    updates: [{ type: 'thinking' }, { type: 'counting' }, { type: 'writing', texts }],
+  })
+})
+
+test('an error can also come after the first line', async () => {
+  const error = "the assistant can't be reached"
+  await expect(composeFrom({ type: 'thinking' }, { type: 'error', error })).rejects.toEqual(new ApiError(502, error))
+})
+
+test('texts without the checked campaign at the end are no answer', async () => {
+  await expect(composeFrom({ type: 'writing', texts })).rejects.toEqual(new ApiError(0, "the server can't be reached"))
 })

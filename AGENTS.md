@@ -8,7 +8,7 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 `backend/` has a Go API with `GET /health`, `GET /metrics` for the state of the queue and the channels, and `POST /segments/preview`, which counts the people a segment rule matches, and `POST /campaigns/compose`, which turns the marketer's request into a question or a proposal, or changes the campaign that comes with it. With `Accept: application/x-ndjson` it sends lines while the texts are written. `POST /campaigns` saves a campaign as a draft, and `GET` and `PUT /campaigns/:id` read and edit it. `POST /campaigns/:id/approve` puts its messages in the queue, and `GET /campaigns/:id/delivery` shows how far they are. Composing uses Claude when `ANTHROPIC_API_KEY` is set and `AI_ENABLED` isn't `false`, and otherwise a mock LLM that knows two requests and one change. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. A separate `mockprovider` program pretends to be the SMS and email company, and a `worker` program sends it the messages in the queue. The worker has a separate provider address for SMS and for email. All workers together stay under a speed limit for each channel. `docker compose up` runs two copies of the worker. The backend uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which holds both the data and the queue, and Anthropic's Go library for Claude. Ask before adding other libraries.
 
-`frontend/` has the web page in Vue 3 and TypeScript, built with Vite and Tailwind. So far it turns a request into a campaign, which the marketer can edit, save as a draft and approve in a confirmation window. After that it shows live how the sending goes. The address names the saved campaign, such as `/?campaign=12`. nginx serves it and passes everything under `/api` to the API. Vitest runs its tests. Ask before adding other packages.
+`frontend/` has the web page in Vue 3 and TypeScript, built with Vite and Tailwind. So far it turns a request into a campaign and shows the texts while the AI writes them. The marketer can stop the AI, and can edit the finished campaign, save it as a draft and approve it in a confirmation window. After that it shows live how the sending goes. The address names the saved campaign, such as `/?campaign=12`. nginx serves it and passes everything under `/api` to the API. Vitest runs its tests. Ask before adding other packages.
 
 ## Commands
 
@@ -57,7 +57,7 @@ Everything under `frontend/src/` has a level, and each level only uses the ones 
 - `components/atoms/`: the smallest parts, such as `Button`. They use no other component.
 - `theme/`: the only place with raw colors, fonts and sizes.
 
-`api/` sends the requests, checks the form of every answer with Zod and has the types that several modules share.
+`api/` sends the requests, reads an answer that comes in lines, checks the form of every answer with Zod and has the types that several modules share.
 
 - Name colors by their purpose, such as `primary` or `error`. Tailwind's own colors are turned off.
 - Only atoms contain a `<button>`, an `<input>`, a `<select>` or a `<textarea>`, or decide how it looks. For a button, everything else picks a `variant`. All fields share `field-look` in `theme/`.

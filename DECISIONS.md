@@ -490,3 +490,15 @@ The marketer can change the texts and the channel by hand. The audience only cha
 **The mock streams word by word,** so this can be seen and tested for free.
 
 **What we give up:** if the connection to Claude drops in the middle of an answer, the marketer sees an error and has to ask again. An error that comes after the first line is also a line, because the HTTP status was already sent.
+
+## 32. Watching and stopping the AI on the web page
+
+The chat says what the AI is doing, and the texts grow in the place where the campaign appears.
+
+**The growing texts can't be edited or saved.** They have their own card, which is replaced by the normal one when the checked campaign arrives. The alternative was to write into the fields directly, but then an unchecked text could be saved.
+
+**A Stop button cancels the request,** also to Claude. The campaign that was on the screen stays as it was.
+
+**A new message takes the place of the running one,** so the marketer doesn't have to wait to correct a mistake. The old message stays in the chat, marked as stopped. The alternative was to block the chat until the answer is there.
+
+**What we give up:** the AI doesn't know the stopped message. Someone who adds "Ankara too" while their first request is still running has to write the whole request again.

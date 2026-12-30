@@ -4,6 +4,7 @@ const drawings = {
   campaign: 'M3 10v4h4l9 5V5L7 10H3ZM7 14l1.5 6h3L10 15.5M19.5 9.5a4 4 0 0 1 0 5',
   demo: 'M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 14h9',
   send: 'M4 12 3 4l18 8-18 8 1-8Zm0 0h8',
+  stop: 'M6 6h12v12H6V6Z',
   sms: 'M4 4h16v12H9l-5 4V4ZM8 9h8M8 12h5',
   email: 'M3 5h18v14H3V5Zm0 1 9 7 9-7',
   person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0',

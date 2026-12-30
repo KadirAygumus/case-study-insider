@@ -16,6 +16,7 @@ import { useEditor } from '@/modules/campaign/editor'
 import MessageCard from '@/modules/campaign/MessageCard.vue'
 import { isOutdated } from '@/modules/campaign/problems'
 import SaveBar from '@/modules/campaign/SaveBar.vue'
+import WritingCard from '@/modules/campaign/WritingCard.vue'
 import Chat from '@/modules/composer/Chat.vue'
 import { useConversation } from '@/modules/composer/conversation'
 import DeliveryCard from '@/modules/delivery/DeliveryCard.vue'
@@ -24,7 +25,7 @@ import { useProgress } from '@/modules/delivery/progress'
 const notes = ref<string[]>([])
 const { reach, failed: countFailed, show: showReach, count } = useReach()
 const { campaign, current, id, mistakes, approved, unsaved, busy: saving, problem: saveProblem, ...editor } = useEditor()
-const { messages, llm, busy: composing, problem, ...chat } = useConversation({
+const { messages, llm, update, busy: composing, problem, ...chat } = useConversation({
   campaign: () => current.value,
   onProposal(proposal) {
     editor.show(proposal)
@@ -36,6 +37,7 @@ const { messages, llm, busy: composing, problem, ...chat } = useConversation({
 const { progress, lost: progressLost, ...delivery } = useProgress()
 
 const title = computed(() => (id.value ? `Campaign ${id.value}` : 'New campaign'))
+const growing = computed(() => (update.value?.type === 'writing' ? update.value.texts : null))
 // The AI's answer would replace whatever is typed in the meantime.
 const locked = computed(() => composing.value || approved.value)
 
@@ -90,12 +92,13 @@ watch(id, (id) => history.replaceState(null, '', addressWith(location.href, id))
       <Chat
         :title="title"
         :messages="messages"
-        :busy="composing"
+        :step="update?.type ?? null"
         :problem="problem"
         :has-campaign="campaign !== null"
         :closed="approved"
         class="border-b border-line lg:border-r lg:border-b-0"
         @send="chat.send"
+        @stop="chat.stop"
         @retry="chat.retry"
         @start-over="startOver"
       />
@@ -108,7 +111,9 @@ watch(id, (id) => history.replaceState(null, '', addressWith(location.href, id))
               <AudienceCard :rule="campaign.rule" :reach="reach" :failed="countFailed" @count-again="count(campaign.rule)">
                 <ChannelSelect :model-value="campaign.channels" :locked="locked" @update:model-value="editor.edit({ channels: $event })" />
               </AudienceCard>
-              <MessageCard :campaign="campaign" :mistakes="mistakes" :locked="locked" @edit="editor.edit" />
+              <WritingCard v-if="growing" :texts="growing" />
+              <!-- Hidden and not removed, so that it remembers the open tab. -->
+              <MessageCard v-show="!growing" :campaign="campaign" :mistakes="mistakes" :locked="locked" @edit="editor.edit" />
               <AssistantNotes v-if="notes.length" :notes="notes" />
             </div>
           </div>
@@ -136,6 +141,9 @@ watch(id, (id) => history.replaceState(null, '', addressWith(location.href, id))
             @count-again="count(campaign.rule)"
           />
         </template>
+        <div v-else-if="growing" class="flex-1 overflow-y-auto p-6">
+          <WritingCard :texts="growing" class="mx-auto max-w-4xl" />
+        </div>
         <div v-else class="grid flex-1 place-items-center p-6 text-on-surface-soft">
           <Notice v-if="saveProblem" tone="error" icon="offline" :title="saveProblem.message">
             The campaign in the address can't be opened. You can start a new one in the chat.

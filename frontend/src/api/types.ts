@@ -22,11 +22,8 @@ export const Channels = z.enum(['both', 'sms_only', 'email_only', 'sms_first', '
 export type Channels = z.infer<typeof Channels>
 
 /** The texts of a channel that isn't used are empty. */
-export const Campaign = z.object({
-  rule: Rule,
-  channels: Channels,
-  sms: z.string(),
-  email_subject: z.string(),
-  email_body: z.string(),
-})
+export const Texts = z.object({ sms: z.string(), email_subject: z.string(), email_body: z.string() })
+export type Texts = z.infer<typeof Texts>
+
+export const Campaign = z.object({ rule: Rule, channels: Channels, ...Texts.shape })
 export type Campaign = z.infer<typeof Campaign>

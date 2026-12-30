@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest'
 import { ApiError } from '@/api/client'
 import type { Campaign } from '@/api/types'
 
-import type { Compose, ComposeAnswer, Proposal } from './api'
+import type { Compose, ComposeAnswer, Proposal, Update } from './api'
 import { useConversation } from './conversation'
 
 const campaign: Campaign = {
@@ -34,7 +34,7 @@ test('a request becomes a proposal', async () => {
   const { compose, chat, onProposal } = start(proposes())
   await chat.send('  İndirim gönder ')
 
-  expect(compose).toHaveBeenCalledWith({ request: 'İndirim gönder', answers: [], campaign: null })
+  expect(compose.mock.lastCall?.[0]).toEqual({ request: 'İndirim gönder', answers: [], campaign: null })
   expect(onProposal).toHaveBeenCalledExactlyOnceWith(proposal)
   expect(chat.llm.value).toBe('mock')
   expect(chat.messages.value).toEqual([
@@ -51,7 +51,7 @@ test('answers go along with the request and the questions so far', async () => {
   expect(onProposal).not.toHaveBeenCalled()
   await chat.send('30')
 
-  expect(compose).toHaveBeenLastCalledWith({
+  expect(compose.mock.lastCall?.[0]).toEqual({
     request: 'İndirim gönder',
     answers: [{ question: 'Hangi kanal?', answer: 'SMS' }, { question: 'Kaç gün?', answer: '30' }],
     campaign: null,
@@ -65,7 +65,7 @@ test('the next message changes the campaign on the screen, with the edits of the
   screen.campaign = { ...campaign, sms: 'my own words' }
   await chat.send('Daha kısa yap')
 
-  expect(compose).toHaveBeenLastCalledWith({ request: 'Daha kısa yap', answers: [], campaign: { ...campaign, sms: 'my own words' } })
+  expect(compose.mock.lastCall?.[0]).toEqual({ request: 'Daha kısa yap', answers: [], campaign: { ...campaign, sms: 'my own words' } })
   expect(chat.messages.value.at(-1)?.text).toBe('Your campaign is updated. 187 people match.')
 })
 
@@ -76,7 +76,7 @@ test('an answer about a change also sends the latest edits', async () => {
   screen.campaign = { ...campaign, sms: 'edited while the question was open' }
   await chat.send('Ankara')
 
-  expect(compose).toHaveBeenLastCalledWith({
+  expect(compose.mock.lastCall?.[0]).toEqual({
     request: 'Şehir ekle',
     answers: [{ question: 'Hangi şehir?', answer: 'Ankara' }],
     campaign: { ...campaign, sms: 'edited while the question was open' },
@@ -91,7 +91,7 @@ test('trying again after an error sends the same words', async () => {
   expect(chat.busy.value).toBe(false)
   await chat.retry()
 
-  expect(compose.mock.calls[2]).toEqual(compose.mock.calls[1])
+  expect(compose.mock.calls[2]?.[0]).toEqual(compose.mock.calls[1]?.[0])
   expect(chat.problem.value).toBeNull()
   expect(onProposal).toHaveBeenCalledOnce()
   expect(chat.messages.value.filter((m) => m.text === 'SMS')).toHaveLength(1)
@@ -103,7 +103,7 @@ test('after an error, another message still answers the open question', async ()
   await chat.send('SMS')
   await chat.send('E-posta')
 
-  expect(compose).toHaveBeenLastCalledWith({ request: 'İndirim gönder', answers: [{ question: 'Hangi kanal?', answer: 'E-posta' }], campaign: null })
+  expect(compose.mock.lastCall?.[0]).toEqual({ request: 'İndirim gönder', answers: [{ question: 'Hangi kanal?', answer: 'E-posta' }], campaign: null })
 })
 
 test("a refused request can't be repeated, only written differently", async () => {
@@ -115,20 +115,116 @@ test("a refused request can't be repeated, only written differently", async () =
   expect(compose).toHaveBeenCalledTimes(1)
 })
 
-test('sends nothing while it waits, and no empty message', async () => {
-  let finish = (_: ComposeAnswer) => {}
-  const compose = vi.fn<Compose>(() => new Promise((resolve) => (finish = resolve)))
-  const chat = useConversation({ campaign: () => null, onProposal: () => {} }, compose)
-  await chat.send('   ')
-  const first = chat.send('one')
-  expect(chat.busy.value).toBe(true)
-  await chat.send('two')
-  chat.startOver()
-  finish(proposes())
-  await first
+/** An AI that is busy until the test lets it answer. Like the real one, it fails when it is cancelled. */
+function startSlow(campaignOnScreen: Campaign | null = null) {
+  const calls: { show: (update: Update) => void; signal: AbortSignal; finish: (answer: ComposeAnswer) => void }[] = []
+  const compose = vi.fn<Compose>((_, show, signal) => {
+    return new Promise((finish, fail) => {
+      calls.push({ show, signal, finish })
+      signal.addEventListener('abort', () => fail(new ApiError(0, "the server can't be reached")))
+    })
+  })
+  const onProposal = vi.fn()
+  return { calls, compose, onProposal, chat: useConversation({ campaign: () => campaignOnScreen, onProposal }, compose) }
+}
+const writing: Update = { type: 'writing', texts: { sms: 'Mer', email_subject: '', email_body: '' } }
 
-  expect(compose).toHaveBeenCalledTimes(1)
-  expect(chat.messages.value).toHaveLength(2)
+test('sends no empty message', async () => {
+  const { compose, chat } = startSlow()
+  await chat.send('   ')
+
+  expect(compose).not.toHaveBeenCalled()
+  expect(chat.busy.value).toBe(false)
+})
+
+test('shows what the AI is doing until the answer is there', async () => {
+  const { calls, chat, onProposal } = startSlow()
+  const sent = chat.send('one')
+  expect([chat.busy.value, chat.update.value]).toEqual([true, { type: 'thinking' }])
+  calls[0]!.show(writing)
+  expect(chat.update.value).toEqual(writing)
+  // Only the checked campaign at the end goes to the editor.
+  expect(onProposal).not.toHaveBeenCalled()
+  calls[0]!.finish(proposes())
+  await sent
+
+  expect([chat.busy.value, chat.update.value]).toEqual([false, null])
+  expect(onProposal).toHaveBeenCalledOnce()
+})
+
+test('stopping cancels the request and is no error', async () => {
+  const { calls, chat, onProposal } = startSlow()
+  const sent = chat.send('one')
+  calls[0]!.show(writing)
+  chat.stop()
+  expect(calls[0]!.signal.aborted).toBe(true)
+  await sent
+
+  expect([chat.busy.value, chat.update.value, chat.problem.value]).toEqual([false, null, null])
+  expect(chat.messages.value).toEqual([{ from: 'marketer', text: 'one', stopped: true }])
+  expect(onProposal).not.toHaveBeenCalled()
+})
+
+test('stopping without a request changes nothing', async () => {
+  const { chat } = start(asks('Hangi kanal?'))
+  await chat.send('one')
+  chat.stop()
+
+  expect(chat.messages.value).toEqual([{ from: 'marketer', text: 'one' }, { from: 'assistant', text: 'Hangi kanal?' }])
+})
+
+test('a new message takes the place of the running one', async () => {
+  const { calls, compose, chat, onProposal } = startSlow()
+  const first = chat.send('one')
+  const second = chat.send('two')
+  expect([calls[0]!.signal.aborted, calls[1]!.signal.aborted]).toEqual([true, false])
+  await first
+  // What still arrives from the first one is ignored.
+  calls[0]!.show(writing)
+  expect([chat.busy.value, chat.update.value]).toEqual([true, { type: 'thinking' }])
+  calls[1]!.finish(proposes())
+  await second
+
+  expect(compose.mock.lastCall?.[0].request).toBe('two')
+  expect(onProposal).toHaveBeenCalledOnce()
+  expect(chat.messages.value.map((m) => [m.text, m.stopped ?? false])).toEqual([
+    ['one', true],
+    ['two', false],
+    ['Your campaign is ready. 187 people match.', false],
+  ])
+})
+
+test('an answer that comes in spite of stopping is ignored', async () => {
+  let finish = (_: ComposeAnswer) => {}
+  const onProposal = vi.fn()
+  const chat = useConversation({ campaign: () => null, onProposal }, () => new Promise((resolve) => (finish = resolve)))
+  const sent = chat.send('one')
+  chat.stop()
+  finish(proposes())
+  await sent
+
+  expect(onProposal).not.toHaveBeenCalled()
+  expect(chat.messages.value).toHaveLength(1)
+})
+
+test('after stopping, the next message still answers the open question', async () => {
+  const { calls, compose, chat } = startSlow()
+  const sent = chat.send('one')
+  calls[0]!.finish(asks('Hangi kanal?'))
+  await sent
+  void chat.send('SMS')
+  chat.stop()
+  void chat.send('E-posta')
+
+  expect(compose.mock.lastCall?.[0]).toEqual({ request: 'one', answers: [{ question: 'Hangi kanal?', answer: 'E-posta' }], campaign: null })
+})
+
+test("can't start over while the AI works", () => {
+  const { chat } = startSlow()
+  void chat.send('one')
+  chat.startOver()
+
+  expect(chat.messages.value).toHaveLength(1)
 })
 
 test('starting over forgets the messages, the question and the error', async () => {
@@ -139,5 +235,5 @@ test('starting over forgets the messages, the question and the error', async () 
   expect([chat.messages.value, chat.problem.value]).toEqual([[], null])
   await chat.send('new')
 
-  expect(compose).toHaveBeenLastCalledWith({ request: 'new', answers: [], campaign: null })
+  expect(compose.mock.lastCall?.[0]).toEqual({ request: 'new', answers: [], campaign: null })
 })

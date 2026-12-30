@@ -11,7 +11,8 @@ import Field from '@/components/molecules/Field.vue'
 import Tabs from '@/components/molecules/Tabs.vue'
 
 import CharacterCount from './CharacterCount.vue'
-import PersonalText from './PersonalText.vue'
+import EmailPreview from './EmailPreview.vue'
+import SmsPreview from './SmsPreview.vue'
 import { maxLength, usesEmail, usesSMS, type Mistakes } from './texts'
 
 const { campaign } = defineProps<{ campaign: Campaign; mistakes: Mistakes; locked: boolean }>()
@@ -53,9 +54,7 @@ const name = computed(() => (asPerson.value ? exampleName : ''))
         </Field>
         <div class="flex flex-col gap-1">
           <p class="text-label text-on-surface-soft">Preview</p>
-          <div class="rounded-lg border border-line bg-surface p-4">
-            <p class="rounded-lg border border-line bg-surface-card p-3"><PersonalText :text="campaign.sms" :name="name" /></p>
-          </div>
+          <SmsPreview :text="campaign.sms" :name="name" />
         </div>
       </div>
 
@@ -71,10 +70,7 @@ const name = computed(() => (asPerson.value ? exampleName : ''))
         </div>
         <div class="flex flex-col gap-1">
           <p class="text-label text-on-surface-soft">Preview</p>
-          <div class="rounded-lg border border-line bg-surface">
-            <p class="border-b border-line p-4 text-title"><PersonalText :text="campaign.email_subject" :name="name" /></p>
-            <p class="p-4"><PersonalText :text="campaign.email_body" :name="name" /></p>
-          </div>
+          <EmailPreview :subject="campaign.email_subject" :body="campaign.email_body" :name="name" />
         </div>
       </div>
     </Tabs>
