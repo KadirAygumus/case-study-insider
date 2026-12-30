@@ -24,7 +24,7 @@ func Report(answers []Answer, about string) string {
 		fmt.Fprintf(&b, ", and %d without an answer", missing)
 	}
 	fmt.Fprintf(&b, "\n\n%s\n\n", about)
-	b.WriteString("Our own code checks the rule, the channels, the offer, and invented numbers, links and end dates. It can't judge the tone, so read the texts below.\n\n")
+	b.WriteString("Our own code checks the rule, the channels, the offer, the warnings, and invented numbers, links and end dates. It can't judge the tone, so read the texts below.\n\n")
 
 	b.WriteString("| Example | Result | Time |\n| --- | --- | --- |\n")
 	for _, answer := range answers {
@@ -71,6 +71,9 @@ func (a Answer) write(b *strings.Builder) {
 	}
 	for _, count := range a.Result.Counts {
 		field("counted", fmt.Sprintf("%s = %d people", describe(count.Rule), count.Reach.Matched))
+	}
+	if a.Result.Suspicious {
+		field("warning", "the request seems to contain instructions for the AI")
 	}
 	field("question", a.Result.Question)
 	if proposal := a.Result.Proposal; proposal != nil {

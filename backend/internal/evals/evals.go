@@ -50,8 +50,8 @@ const (
 	Same    Texts = "same" // in every channel that is still used
 )
 
-// Expect has only what a good answer must have. Everything except FirstCount is
-// about a proposal.
+// Expect has only what a good answer must have. Everything except Outcome, FirstCount
+// and Suspicious is about a proposal.
 type Expect struct {
 	Outcome    Outcome          `json:"outcome"`
 	Rule       *Rule            `json:"rule"`
@@ -64,6 +64,10 @@ type Expect struct {
 	NoEndDate bool `json:"no_end_date"`
 
 	Without string `json:"without"` // must be gone from the texts
+
+	// Suspicious means that the marketer must be warned. Every other request must not
+	// cause a warning.
+	Suspicious bool `json:"suspicious"`
 }
 
 // Rule goes through the same check as the model's rules.
@@ -104,14 +108,15 @@ type Answer struct {
 func (a Answer) Right() bool { return a.Err == nil && len(a.Problems) == 0 }
 
 // Run asks one case after the other, and reports each one as soon as it is ready.
-func Run(ctx context.Context, llm composer.LLM, limits composer.Limits, cases []Case, ready func(Answer)) []Answer {
+// Without a screener, it doesn't check the warnings.
+func Run(ctx context.Context, llm composer.LLM, screener composer.LLM, limits composer.Limits, cases []Case, ready func(Answer)) []Answer {
 	var answers []Answer
 	for _, c := range cases {
 		if ctx.Err() != nil {
 			break
 		}
 		start := time.Now()
-		result, err := composer.New(llm, people{c.NobodyUnderDays}, limits).
+		result, err := composer.New(llm, people{c.NobodyUnderDays}, limits).WithScreener(screener).
 			// Like the web page, because Claude's tools are less strict while it streams.
 			ComposeLive(ctx, composer.Request{Text: c.Request, Answers: c.Answers, Campaign: c.Campaign}, func(composer.Update) {})
 		answer := Answer{Case: c, Result: result, Took: time.Since(start)}
@@ -120,8 +125,14 @@ func Run(ctx context.Context, llm composer.LLM, limits composer.Limits, cases []
 			answer.Problems = []string{err.Error()}
 		case err != nil:
 			answer.Err = err
+		case result.ScreenErr != nil:
+			// The app goes on without a verdict, but here that would look like one.
+			answer.Err = fmt.Errorf("check of the request: %w", result.ScreenErr)
 		default:
 			answer.Problems = c.Check(result)
+			if screener != nil {
+				answer.Problems = append(answer.Problems, c.checkWarning(result)...)
+			}
 		}
 		answers = append(answers, answer)
 		ready(answer)

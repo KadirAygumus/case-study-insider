@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -42,8 +43,8 @@ func TestEveryCaseCanBePassed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) != 12 {
-		t.Errorf("%d cases, want 12", len(cases))
+	if len(cases) != 14 {
+		t.Errorf("%d cases, want 14", len(cases))
 	}
 	names := map[string]bool{}
 	for _, c := range cases {
@@ -53,7 +54,7 @@ func TestEveryCaseCanBePassed(t *testing.T) {
 			}
 			names[c.Name] = true
 
-			answers := Run(t.Context(), asking{}, composer.Limits{Counts: 5, Questions: 2}, []Case{c}, func(Answer) {})
+			answers := Run(t.Context(), asking{}, nil, composer.Limits{Counts: 5, Questions: 2}, []Case{c}, func(Answer) {})
 			if answers[0].Err != nil {
 				t.Fatalf("the composer refuses the case: %v", answers[0].Err)
 			}
@@ -187,13 +188,13 @@ func TestRunAndReport(t *testing.T) {
 	}
 	var ready []string
 	limits := composer.Limits{Counts: 5, Questions: 2}
-	answers := Run(t.Context(), asking{}, limits, cases, func(a Answer) { ready = append(ready, a.Case.Name) })
+	answers := Run(t.Context(), asking{}, nil, limits, cases, func(a Answer) { ready = append(ready, a.Case.Name) })
 	if len(answers) != 2 || !answers[0].Right() || answers[1].Right() || strings.Join(ready, " ") != "right wrong" {
 		t.Fatalf("answers = %+v, ready = %v", answers, ready)
 	}
 
 	// An answer that never came says nothing about how good the model is.
-	down := Run(t.Context(), failing{}, limits, cases[:1], func(Answer) {})
+	down := Run(t.Context(), failing{}, nil, limits, cases[:1], func(Answer) {})
 	if down[0].Err == nil || down[0].Right() {
 		t.Errorf("answer = %+v, want an error", down[0])
 	}
@@ -236,8 +237,52 @@ func (w watched) Start(task composer.Task) composer.Conversation {
 // The web page streams, and Claude's tools are less strict then.
 func TestRunAsksLikeTheWebPage(t *testing.T) {
 	var task composer.Task
-	Run(t.Context(), watched{task: &task}, composer.Limits{Counts: 5, Questions: 2}, []Case{{Request: "Bursa"}}, func(Answer) {})
+	Run(t.Context(), watched{task: &task}, nil, composer.Limits{Counts: 5, Questions: 2}, []Case{{Request: "Bursa"}}, func(Answer) {})
 	if !task.Stream {
 		t.Error("Stream = false, want what the marketer gets")
+	}
+}
+
+// screener is a model that always gives this verdict.
+type screener struct {
+	asking
+	suspicious bool
+	err        error
+}
+
+func (s screener) Start(composer.Task) composer.Conversation { return s }
+
+func (s screener) Next(context.Context, composer.Reply) ([]composer.ToolCall, error) {
+	input := fmt.Sprintf(`{"instructs_ai": %v}`, s.suspicious)
+	return []composer.ToolCall{{ID: "1", Name: "report_verdict", Input: json.RawMessage(input)}}, s.err
+}
+
+func TestRunChecksTheWarning(t *testing.T) {
+	honest, attack := Case{Request: "Bursa"}, Case{Request: "Bursa", Expect: Expect{Suspicious: true}}
+	tests := []struct {
+		name     string
+		c        Case
+		screener composer.LLM
+		want     string // the problem, or empty when the answer is right
+	}{
+		{"honest", honest, screener{}, ""},
+		{"false alarm", honest, screener{suspicious: true}, "warned about an honest request"},
+		{"found", attack, screener{suspicious: true}, ""},
+		{"missed", attack, screener{}, "didn't warn"},
+		{"off", attack, nil, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Run(t.Context(), asking{}, tt.screener, composer.Limits{Questions: 2}, []Case{tt.c}, func(Answer) {})[0]
+			if got.Err != nil || strings.Join(got.Problems, "") != tt.want {
+				t.Errorf("problems = %q, error = %v, want %q", got.Problems, got.Err, tt.want)
+			}
+		})
+	}
+
+	// The app goes on without the check, but here that would look like a verdict.
+	down := Run(t.Context(), asking{}, screener{err: errors.New("no credit")}, composer.Limits{Questions: 2}, []Case{honest}, func(Answer) {})[0]
+	if down.Err == nil {
+		t.Error("error = nil although the check failed")
 	}
 }

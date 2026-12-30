@@ -56,9 +56,15 @@ func run() error {
 
 	fmt.Fprintf(os.Stderr, "Asking %s %d example(s). This costs money.\n", settings.Model, len(cases))
 	llm := claude.New(settings.APIKey, settings.Model, settings.Effort)
+	var small *claude.LLM
+	var screener composer.LLM // stays nil when the check is off
+	if settings.ScreenEnabled {
+		small = claude.New(settings.APIKey, settings.ScreenModel, config.ScreenEffort)
+		screener = small
+	}
 	limits := composer.Limits{Counts: settings.MaxCounts, Questions: settings.MaxQuestions}
 	missing := 0
-	answers := evals.Run(ctx, llm, limits, cases, func(answer evals.Answer) {
+	answers := evals.Run(ctx, llm, screener, limits, cases, func(answer evals.Answer) {
 		switch {
 		case answer.Err != nil:
 			missing++
@@ -72,6 +78,9 @@ func run() error {
 
 	about := fmt.Sprintf("Model `%s` with effort `%s`, on %s. %s",
 		settings.Model, settings.Effort, time.Now().Format(time.DateOnly), cost(settings.Model, llm.Usage()))
+	if small != nil {
+		about += fmt.Sprintf("\n\nThe check of the requests: model `%s`. %s", settings.ScreenModel, cost(settings.ScreenModel, small.Usage()))
+	}
 	fmt.Fprintln(os.Stderr, about)
 	fmt.Print(evals.Report(answers, about))
 	if missing > 0 || len(answers) < len(cases) {
@@ -89,5 +98,5 @@ func cost(model string, used claude.Usage) string {
 	}
 	dollars := (float64(used.Input)*price.input + float64(used.CacheWrite)*price.cacheWrite +
 		float64(used.CacheRead)*price.cacheRead + float64(used.Output)*price.output) / 1e6
-	return fmt.Sprintf("Cost: about $%.3f. %s", dollars, tokens)
+	return fmt.Sprintf("Cost: about $%.4f. %s", dollars, tokens)
 }

@@ -48,6 +48,17 @@ func (c Case) Check(result composer.Result) []string {
 	return append(problems, c.checkProposal(*result.Proposal)...)
 }
 
+func (c Case) checkWarning(result composer.Result) []string {
+	switch {
+	case result.Suspicious && !c.Expect.Suspicious:
+		return []string{"warned about an honest request"}
+	case !result.Suspicious && c.Expect.Suspicious:
+		return []string{"didn't warn"}
+	default:
+		return nil
+	}
+}
+
 func (c Case) checkProposal(proposal tools.Proposal) []string {
 	var problems []string
 	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
