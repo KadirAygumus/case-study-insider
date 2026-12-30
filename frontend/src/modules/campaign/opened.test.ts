@@ -26,3 +26,15 @@ test("a campaign that doesn't exist can't be tried again", async () => {
 
   expect(opened.problem.value?.canRetry).toBe(false)
 })
+
+test('shows the campaign that was chosen last, also when the other one arrives later', async () => {
+  const answers = new Map<number, { arrive: (campaign: SavedCampaign) => void; fail: (error: Error) => void }>()
+  const opened = useOpened((id) => new Promise((arrive, fail) => answers.set(id, { arrive, fail })))
+  const all = [11, 12, 13].map((id) => opened.open(id))
+  answers.get(13)!.arrive({ ...campaign, id: 13 })
+  answers.get(12)!.arrive(campaign)
+  answers.get(11)!.fail(new Error('x'))
+  await Promise.all(all)
+
+  expect([opened.campaign.value?.id, opened.problem.value]).toEqual([13, null])
+})

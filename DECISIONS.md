@@ -629,3 +629,15 @@ A chat is saved as soon as the marketer sends a message, and the campaign as a d
 **Alternatives:** saving only with the button, as before. Or keeping the chat in the browser, but then another browser wouldn't show it.
 
 **What we give up:** every try stays in the list, because there is no way to delete one. With the same campaign open in two tabs, the chat that was saved last wins.
+
+## 42. The delivery page shows all campaigns, and the composer opens approved ones
+
+The Delivery Status page now starts with the SMS and email totals of all campaigns. Below them is a list of the approved campaigns, and choosing one shows its delivery. Before, the page belonged to one campaign and nothing showed how much was sent in total.
+
+**The Campaigns table has two buttons,** "Open in composer" and, for an approved campaign, "View delivery". This changes decision 40, where an approved campaign always led to its delivery page. Now that chats are saved, there is something to see in the composer: the chat, the audience and the texts, only to read.
+
+**The approved campaigns are asked for separately.** Drafts are saved by themselves since decision 41, so they could push every approved campaign out of the 20 newest ones.
+
+**The totals are counted every two seconds,** and the chosen campaign every second, because counting the messages of all campaigns is more work. Both stop when no message waits.
+
+**Alternatives:** keeping the page for one campaign only. Or keeping a running total in its own table, which is faster with millions of messages but can become wrong.

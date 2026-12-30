@@ -52,7 +52,15 @@ func (f *fakeCampaigns) Get(_ context.Context, id int64) (campaign.Campaign, err
 }
 
 func (f *fakeCampaigns) Latest(_ context.Context, limit int) ([]campaign.Campaign, error) {
-	saved, err := f.answer(fmt.Sprintf("latest %d", limit), f.details)
+	return f.list(fmt.Sprintf("latest %d", limit))
+}
+
+func (f *fakeCampaigns) LastApproved(_ context.Context, limit int) ([]campaign.Campaign, error) {
+	return f.list(fmt.Sprintf("last approved %d", limit))
+}
+
+func (f *fakeCampaigns) list(call string) ([]campaign.Campaign, error) {
+	saved, err := f.answer(call, f.details)
 	if err != nil || f.none {
 		return nil, err
 	}
@@ -181,7 +189,9 @@ func TestSavePassesOnItsKey(t *testing.T) {
 func TestCampaignsAreListed(t *testing.T) {
 	store := &fakeCampaigns{details: checkedDetails(t)}
 	checkResponse(t, send(store, http.MethodGet, "/campaigns", ""), http.StatusOK, `{"campaigns":[`+savedDraft+`]}`)
-	if got := strings.Join(store.calls, ", "); got != "latest 20" {
+	send(store, http.MethodGet, "/campaigns?status=approved", "")
+	checkResponse(t, send(store, http.MethodGet, "/campaigns?status=sent", ""), http.StatusBadRequest, `{"error":"status can only be approved"}`)
+	if got := strings.Join(store.calls, ", "); got != "latest 20, last approved 20" {
 		t.Errorf("calls = %s", got)
 	}
 

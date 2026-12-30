@@ -23,6 +23,8 @@ const props = defineProps<{
   hasCampaign: boolean
   /** While a saved chat is loading, because a new message could replace it. */
   locked: boolean
+  /** The campaign is approved, so the chat can only be read. */
+  closed: boolean
   /** While the campaign is being saved, because it would lose its chat. */
   saving: boolean
 }>()
@@ -70,7 +72,7 @@ watch(
       <slot name="notice" />
       <ExampleRequests v-if="!messages.length && !hasCampaign && !locked" class="my-auto" @choose="emit('send', $event)" />
       <p v-else-if="!messages.length && !locked" class="my-auto text-center text-on-surface-soft">
-        This is your saved campaign. Say what to change, or edit it yourself.
+        {{ closed ? 'This campaign has no saved chat.' : 'This is your saved campaign. Say what to change, or edit it yourself.' }}
       </p>
       <div v-else-if="messages.length" role="log" class="flex flex-col gap-4">
         <ChatMessage v-for="(message, i) in messages" :key="i" :message="message" />
@@ -84,7 +86,8 @@ watch(
       </Notice>
     </div>
 
-    <form class="flex items-end gap-2 border-t border-line p-4" @submit.prevent="send">
+    <p v-if="closed" class="border-t border-line p-4 text-on-surface-soft">This campaign is approved, so the chat is closed.</p>
+    <form v-else class="flex items-end gap-2 border-t border-line p-4" @submit.prevent="send">
       <TextArea
         v-model="text"
         aria-label="Your message"

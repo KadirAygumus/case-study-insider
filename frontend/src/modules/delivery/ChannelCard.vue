@@ -5,19 +5,21 @@ import Badge from '@/components/atoms/Badge.vue'
 import Card from '@/components/atoms/Card.vue'
 import Icon from '@/components/atoms/Icon.vue'
 
-import type { ChannelProgress } from './api'
+import type { ChannelOverview } from './api'
 import { channelName, countResults, formatCount } from './counts'
 
-const { channel } = defineProps<{ channel: ChannelProgress }>()
+const { channel } = defineProps<{ channel: ChannelOverview }>()
 
 const results = computed(() => countResults(channel.messages))
 const state = computed(() => {
+  if (results.value.total === 0) return 'empty'
   if (results.value.done === results.value.total) return 'finished'
   if (channel.stopped) return 'stopped'
   return channel.paused ? 'paused' : 'sending'
 })
 
 const explanations = {
+  empty: 'No messages yet.',
   finished: 'Every message has a result.',
   stopped: "The provider can't be reached. The messages wait, and sending continues by itself.",
   paused: 'The provider asked to wait. Sending continues by itself.',
@@ -47,7 +49,7 @@ const numbers = computed(() => [
         <Badge v-if="state === 'finished'" role="status" tone="success"><Icon name="check" class="size-4" /> Finished</Badge>
         <Badge v-else-if="state === 'stopped'" role="status" tone="error"><Icon name="offline" class="size-4" /> Stopped</Badge>
         <Badge v-else-if="state === 'paused'" role="status" tone="warning"><Icon name="pause" class="size-4" /> Paused</Badge>
-        <Badge v-else role="status" tone="success"><Icon name="send" class="size-4" /> Sending</Badge>
+        <Badge v-else-if="state === 'sending'" role="status" tone="success"><Icon name="send" class="size-4" /> Sending</Badge>
       </div>
       <!-- Always one line, so that a short pause doesn't move the page. -->
       <p class="text-small text-on-surface-soft">{{ explanations[state] }}</p>

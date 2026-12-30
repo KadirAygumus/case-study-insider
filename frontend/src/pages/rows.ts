@@ -3,7 +3,7 @@ import type { CampaignRow } from '@/modules/campaign/CampaignTable.vue'
 import { channelNames } from '@/modules/campaign/texts'
 import type { UnfinishedChat } from '@/modules/composer/chats'
 
-import { addressOf, chatAddress } from './address'
+import { chatAddress, composerAddress, deliveryAddress } from './address'
 
 const maxRows = 20
 
@@ -12,7 +12,8 @@ export function rowsOf(campaigns: ListedCampaign[], chats: UnfinishedChat[]): Ca
   const rows = [
     ...campaigns.map((campaign) => ({
       title: `Campaign ${campaign.id}`,
-      href: addressOf(campaign),
+      composer: composerAddress(campaign.id),
+      delivery: campaign.status === 'approved' ? deliveryAddress(campaign.id) : null,
       text: campaign.sms || campaign.email_subject,
       channels: channelNames[campaign.channels],
       status: campaign.status,
@@ -20,7 +21,8 @@ export function rowsOf(campaigns: ListedCampaign[], chats: UnfinishedChat[]): Ca
     })),
     ...chats.map(({ id, request, created_at }) => ({
       title: 'New request',
-      href: chatAddress(id),
+      composer: chatAddress(id),
+      delivery: null,
       text: request,
       channels: 'Not chosen yet',
       status: 'draft' as const,

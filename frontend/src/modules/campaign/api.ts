@@ -19,6 +19,9 @@ const CampaignList = z.object({ campaigns: z.array(ListedCampaign) })
 /** The newest campaigns first. */
 export const loadCampaigns = async () => (await get('/campaigns', CampaignList)).campaigns
 
+/** The ones that were approved last first. */
+export const loadApproved = async () => (await get('/campaigns?status=approved', CampaignList)).campaigns
+
 export type CampaignApi = {
   /**
    * Repeating it with the same key makes no second draft. The answer is then what was

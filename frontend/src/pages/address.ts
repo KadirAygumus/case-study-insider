@@ -1,5 +1,3 @@
-import type { SavedCampaign } from '@/modules/campaign/api'
-
 // Which page an address opens. A few pages don't need a library for this.
 
 /** The pages in the menu. */
@@ -11,9 +9,10 @@ export function pageFrom(address: string): Page {
   return page === 'delivery' || page === 'campaigns' ? page : 'composer'
 }
 
-/** An approved campaign can't be changed, so it opens on its delivery page. */
-export const addressOf = ({ id, status }: Pick<SavedCampaign, 'id' | 'status'>) =>
-  status === 'approved' ? `${addresses.delivery}&campaign=${id}` : `/?campaign=${id}`
+/** An approved campaign can only be read there. */
+export const composerAddress = (id: number) => `/?campaign=${id}`
+/** Only for an approved campaign, because a draft has no delivery yet. */
+export const deliveryAddress = (id: number) => `${addresses.delivery}&campaign=${id}`
 
 /** A chat that has no campaign yet. */
 export const chatAddress = (id: string) => `/?chat=${id}`

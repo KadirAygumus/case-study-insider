@@ -41,6 +41,7 @@ func New(p Parts) *echo.Echo {
 	e.PUT("/campaigns/:id", updateCampaign(p.Campaigns))
 	e.POST("/campaigns/:id/approve", approveCampaign(p.Campaigns))
 	e.GET("/campaigns/:id/delivery", showProgress(p.Campaigns, p.Deliveries))
+	e.GET("/delivery", showOverview(p.Deliveries))
 	e.GET("/campaigns/:id/chat", getCampaignChat(p.Chats))
 	e.GET("/chats", listUnfinishedChats(p.Chats))
 	e.GET("/chats/:id", getChat(p.Chats))

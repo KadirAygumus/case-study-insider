@@ -22,8 +22,9 @@ import { loadCampaignChat, loadChat } from '@/modules/composer/chats'
 import { useConversation } from '@/modules/composer/conversation'
 import { useHistory } from '@/modules/composer/history'
 
-import { addresses, addressOf, chatAddress, chatFrom } from './address'
+import { addresses, chatAddress, chatFrom, composerAddress, deliveryAddress } from './address'
 import AppHeader from './AppHeader.vue'
+import ApprovedCampaign from './ApprovedCampaign.vue'
 
 const notes = ref<string[]>([])
 const { reach, failed: countFailed, show: showReach, count } = useReach()
@@ -69,6 +70,7 @@ async function openAddress() {
 }
 
 const confirming = ref(false)
+const leaving = ref(false)
 
 /** Counts again, because the audience may have changed since the campaign was written. */
 function confirm() {
@@ -81,6 +83,10 @@ async function approve() {
   await editor.approve()
   // Any other problem is shown in the dialog, where the marketer can try again.
   if (saveProblem.value && isOutdated(saveProblem.value)) confirming.value = false
+  if (approved.value && id.value) {
+    leaving.value = true
+    location.assign(deliveryAddress(id.value))
+  }
 }
 
 function startOver() {
@@ -103,15 +109,10 @@ onMounted(() => {
 onUnmounted(() => removeEventListener('beforeunload', askBeforeLeaving))
 watch([messages, id], () => messages.value.length && history.keep({ campaign_id: id.value, messages: messages.value }), { deep: true })
 const address = computed(() => {
-  if (id.value) return addressOf({ id: id.value, status: 'draft' })
+  if (id.value) return composerAddress(id.value)
   return messages.value.length ? chatAddress(chatId.value) : addresses.composer
 })
 watch(address, (address) => window.history.replaceState(null, '', address))
-// Right after the approval, and when an approved campaign is opened here. It replaces
-// this page, because going back to it would only lead to the delivery page again.
-watch(approved, () => {
-  if (approved.value && id.value) location.replace(addressOf({ id: id.value, status: 'approved' }))
-})
 </script>
 
 <template>
@@ -120,7 +121,7 @@ watch(approved, () => {
       <Badge v-if="llm === 'mock'" title="Prepared answers instead of a real AI model"><Icon name="demo" /> Demo mode</Badge>
     </AppHeader>
 
-    <main v-if="approved" class="grid flex-1 place-items-center p-6 text-on-surface-soft">
+    <main v-if="leaving" class="grid flex-1 place-items-center p-6 text-on-surface-soft">
       <p class="flex items-center gap-2"><Spinner /> Opening the delivery status…</p>
     </main>
     <main v-else class="grid flex-1 lg:min-h-0 lg:grid-cols-[2fr_3fr]">
@@ -131,6 +132,7 @@ watch(approved, () => {
         :problem="problem"
         :has-campaign="campaign !== null"
         :locked="opening || historyProblem?.canRetry === true"
+        :closed="approved"
         :saving="saving"
         class="border-b border-line lg:border-r lg:border-b-0"
         @send="chat.send"
@@ -151,7 +153,14 @@ watch(approved, () => {
       </Chat>
 
       <section aria-label="Campaign preview" class="flex min-h-0 flex-col">
-        <template v-if="campaign">
+        <template v-if="campaign && approved && id">
+          <div class="flex-1 overflow-y-auto p-6"><ApprovedCampaign :campaign="campaign" class="mx-auto max-w-4xl" /></div>
+          <footer class="flex flex-wrap items-center justify-between gap-4 border-t border-line bg-surface-card px-6 py-4">
+            <p class="text-on-surface-soft">This campaign is approved, so it can't be changed anymore.</p>
+            <Button :href="deliveryAddress(id)">View delivery</Button>
+          </footer>
+        </template>
+        <template v-else-if="campaign">
           <div class="flex-1 overflow-y-auto p-6">
             <div class="mx-auto flex max-w-4xl flex-col gap-4">
               <!-- Everything is locked while the AI works, because its answer would replace what is typed. -->

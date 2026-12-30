@@ -219,6 +219,24 @@ func TestSavesAtTheSameTimeMakeOneDraft(t *testing.T) {
 	}
 }
 
+func TestLastApprovedLeavesOutDrafts(t *testing.T) {
+	db := testdb.New(t)
+	store := NewCampaignStore(db)
+	first, second, third := create(t, store), create(t, store), create(t, store)
+	create(t, store)
+	// The newest campaign isn't the one that was approved last.
+	for id, minutesAgo := range map[int64]int{first.ID: 1, second.ID: 3, third.ID: 2} {
+		if err := db.Exec("UPDATE campaigns SET approved_at = now() - make_interval(mins => ?) WHERE id = ?", minutesAgo, id).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := store.LastApproved(t.Context(), 2)
+	if err != nil || len(got) != 2 || got[0].ID != first.ID || got[1].ID != third.ID {
+		t.Errorf("LastApproved() = %+v, %v, want campaigns %d and %d", got, err, first.ID, third.ID)
+	}
+}
+
 func TestLatestCampaignsComeFirst(t *testing.T) {
 	db := testdb.New(t)
 	store := NewCampaignStore(db)

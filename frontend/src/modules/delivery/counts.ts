@@ -1,6 +1,6 @@
-import type { ChannelProgress } from './api'
+import type { ChannelOverview, ChannelProgress } from './api'
 
-type Counts = ChannelProgress['messages']
+type Counts = ChannelOverview['messages']
 
 /** How many messages have a result, whether it is good or bad. */
 export function countResults({ queued, sending, sent, failed, skipped }: Counts) {
@@ -18,6 +18,6 @@ export function addUp(channels: ChannelProgress[]): Counts {
 /** The backend also names a channel that this campaign doesn't use. */
 export const usedChannels = (channels: ChannelProgress[]) => channels.filter(({ messages }) => countResults(messages).total > 0)
 
-export const channelName = ({ channel }: ChannelProgress) => (channel === 'sms' ? 'SMS' : 'Email')
+export const channelName = ({ channel }: Pick<ChannelOverview, 'channel'>) => (channel === 'sms' ? 'SMS' : 'Email')
 
 export const formatCount = (count: number) => count.toLocaleString('en-US')

@@ -83,3 +83,32 @@ func TestProgressErrors(t *testing.T) {
 	broken := getProgress(&fakeCampaigns{details: checkedDetails(t)}, fakeProgress{t: t, err: errors.New("dial db:5432 as secret-user")})
 	checkResponse(t, broken, http.StatusInternalServerError, `{"error":"could not save or read the campaign"}`)
 }
+
+func getOverview(store delivery.OverviewStore) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	New(Parts{Deliveries: store}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/delivery", nil))
+	return rec
+}
+
+func TestOverviewOfAllCampaigns(t *testing.T) {
+	for _, tt := range []struct {
+		messages map[delivery.Status]int
+		want     string
+	}{
+		{map[delivery.Status]int{delivery.Sent: 12, delivery.Sending: 1}, `{"finished":false,"channels":[{"channel":"sms","paused":true,"stopped":false,"messages":{"failed":0,"queued":0,"sending":1,"sent":12,"skipped":0}}]}`},
+		{map[delivery.Status]int{delivery.Sent: 13}, `{"finished":true,"channels":[{"channel":"sms","paused":true,"stopped":false,"messages":{"failed":0,"queued":0,"sending":0,"sent":13,"skipped":0}}]}`},
+	} {
+		rec := getOverview(overviewFunc(func(ctx context.Context) ([]delivery.ChannelOverview, error) {
+			if _, ok := ctx.Deadline(); !ok {
+				t.Error("no time limit")
+			}
+			return []delivery.ChannelOverview{{Channel: delivery.SMS, Paused: true, Messages: tt.messages}}, nil
+		}))
+		checkResponse(t, rec, http.StatusOK, tt.want)
+	}
+}
+
+func TestOverviewWithoutADatabase(t *testing.T) {
+	rec := getOverview(overviewFunc(func(context.Context) ([]delivery.ChannelOverview, error) { return nil, errors.New("password=secret") }))
+	checkResponse(t, rec, http.StatusServiceUnavailable, `{"error":"the delivery status can't be read right now"}`)
+}

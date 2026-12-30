@@ -110,9 +110,17 @@ func (s *CampaignStore) Get(ctx context.Context, id int64) (campaign.Campaign, e
 }
 
 func (s *CampaignStore) Latest(ctx context.Context, limit int) ([]campaign.Campaign, error) {
+	return readCampaigns(s.db.WithContext(ctx).Order("id DESC").Limit(limit))
+}
+
+func (s *CampaignStore) LastApproved(ctx context.Context, limit int) ([]campaign.Campaign, error) {
+	return readCampaigns(s.db.WithContext(ctx).Where("approved_at IS NOT NULL").Order("approved_at DESC, id DESC").Limit(limit))
+}
+
+func readCampaigns(query *gorm.DB) ([]campaign.Campaign, error) {
 	var rows []models.Campaign
-	if err := s.db.WithContext(ctx).Order("id DESC").Limit(limit).Find(&rows).Error; err != nil {
-		return nil, fmt.Errorf("read the latest campaigns: %w", err)
+	if err := query.Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("read campaigns: %w", err)
 	}
 	campaigns := make([]campaign.Campaign, 0, len(rows))
 	for _, row := range rows {

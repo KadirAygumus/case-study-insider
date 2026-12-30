@@ -28,7 +28,7 @@ test('asks every second until everything is finished', async () => {
 })
 
 test('never asks again before the last answer has arrived', async () => {
-  const load = vi.fn(() => new Promise<Progress>(() => {}))
+  const load = vi.fn((_: number) => new Promise<Progress>(() => {}))
   useProgress(load).follow(7)
   await pass(60_000)
 
@@ -48,7 +48,7 @@ test('keeps the last numbers when the connection drops, and continues later', as
 
 test('stops asking when another campaign is opened, and ignores the old answer', async () => {
   let finish = (_: Progress) => {}
-  const load = vi.fn(() => new Promise<Progress>((resolve) => (finish = resolve)))
+  const load = vi.fn((_: number) => new Promise<Progress>((resolve) => (finish = resolve)))
   const delivery = useProgress(load)
   delivery.follow(7)
   delivery.stop()
@@ -68,4 +68,13 @@ test('stops between two questions and forgets the numbers', async () => {
 
   expect(load).toHaveBeenCalledOnce()
   expect(delivery.progress.value).toBeNull()
+})
+
+test('can ask less often', async () => {
+  const load = vi.fn(async () => answer(false))
+  useProgress(load, 2000).follow()
+  await pass(1999)
+  expect(load).toHaveBeenCalledTimes(1)
+  await pass(1)
+  expect(load).toHaveBeenCalledTimes(2)
 })

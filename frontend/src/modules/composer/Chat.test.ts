@@ -5,7 +5,7 @@ import { renderToString } from 'vue/server-renderer'
 import Chat from './Chat.vue'
 
 const render = (props: object) =>
-  renderToString(createSSRApp(Chat, { title: 'New campaign', messages: [{ from: 'marketer', text: 'İndirim' }], step: null, problem: null, hasCampaign: false, locked: false, saving: false, ...props }))
+  renderToString(createSSRApp(Chat, { title: 'New campaign', messages: [{ from: 'marketer', text: 'İndirim' }], step: null, problem: null, hasCampaign: false, locked: false, closed: false, saving: false, ...props }))
 
 test.each([
   ['thinking', 'Thinking…'],
@@ -28,4 +28,12 @@ test('marks a message that got no answer', async () => {
   expect(await mark('stopped')).toContain('You · Stopped')
   expect(await mark('failed')).toContain('You · Not answered')
   expect(await mark()).toContain('>You</span>')
+})
+
+test('the chat of an approved campaign can only be read', async () => {
+  const closed = await render({ closed: true, hasCampaign: true })
+  expect(closed).toContain('İndirim')
+  expect(closed).not.toContain('<form')
+  expect(await render({ closed: true, hasCampaign: true, messages: [] })).toContain('no saved chat')
+  expect(await render({})).toContain('<form')
 })

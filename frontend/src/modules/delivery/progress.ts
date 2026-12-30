@@ -1,14 +1,11 @@
-import { onScopeDispose, ref } from 'vue'
+import { onScopeDispose, ref, shallowRef } from 'vue'
 
-import { loadProgress, type Progress } from './api'
-
-const everyMs = 1000
 /** Asks less often while the server can't be reached. */
 const afterErrorMs = 5000
 
-/** How far the sending of one campaign is. Asks again until everything is finished. */
-export function useProgress(load: (id: number) => Promise<Progress> = loadProgress) {
-  const progress = ref<Progress | null>(null)
+/** How far the sending is, of one campaign or of all. Asks again until everything is finished. */
+export function useProgress<Key extends unknown[], Answer extends { finished: boolean }>(load: (...key: Key) => Promise<Answer>, everyMs = 1000) {
+  const progress = shallowRef<Answer | null>(null)
   /** The numbers may be old, because the last question got no answer. */
   const lost = ref(false)
 
@@ -16,9 +13,9 @@ export function useProgress(load: (id: number) => Promise<Progress> = loadProgre
   // Goes up with every campaign, so that an old answer is ignored.
   let latest = 0
 
-  function follow(id: number) {
+  function follow(...key: Key) {
     stop()
-    void ask(id, latest)
+    void ask(key, latest)
   }
 
   function stop() {
@@ -28,12 +25,12 @@ export function useProgress(load: (id: number) => Promise<Progress> = loadProgre
     lost.value = false
   }
 
-  async function ask(id: number, mine: number) {
-    const answer = await load(id).catch(() => null)
+  async function ask(key: Key, mine: number) {
+    const answer = await load(...key).catch(() => null)
     if (mine !== latest) return
     lost.value = answer === null
     if (answer) progress.value = answer
-    if (!answer?.finished) timer = setTimeout(() => void ask(id, mine), answer ? everyMs : afterErrorMs)
+    if (!answer?.finished) timer = setTimeout(() => void ask(key, mine), answer ? everyMs : afterErrorMs)
   }
 
   // When the page is closed. The tests use it outside of a component.

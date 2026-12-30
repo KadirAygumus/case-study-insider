@@ -98,6 +98,16 @@ curl http://localhost:8080/campaigns
 curl http://localhost:8080/chats
 ```
 
+The Delivery Status page asks for the campaigns that were approved last, and for the messages of all campaigns together:
+
+```bash
+curl 'http://localhost:8080/campaigns?status=approved'
+```
+
+```bash
+curl http://localhost:8080/delivery
+```
+
 Approve version 2, the one you just edited. This puts the messages in the queue, and the workers start sending them to the mock provider. Approving it again sends nothing twice:
 
 ```bash
@@ -187,7 +197,7 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 - Every request is saved as soon as it is sent, also one that was only a try, and there is no way to delete it yet.
 - When the same campaign is open in two tabs, the chat that was saved last replaces the other one.
-- The Campaigns page lists only the 20 newest campaigns and requests. An older one is found by its address, such as `/?campaign=12`.
+- The Campaigns page lists only the 20 newest campaigns and requests, and the Delivery Status page the 20 campaigns that were approved last. An older one is found by its address, such as `/?campaign=12`.
 - The queue is first come, first served. A small campaign that is approved after a large one waits for it.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
 - The automated tests use a fake Claude API. The real Claude got the 12 example requests right in all three runs so far, but it can answer differently each time. The checks can't judge the tone, and they only find invented promises that have a number, a link or a common phrase about time.

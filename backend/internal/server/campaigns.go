@@ -107,14 +107,23 @@ func getCampaign(store campaign.Store) echo.HandlerFunc {
 	}
 }
 
+// listCampaigns only lists the approved ones with ?status=approved.
 func listCampaigns(store campaign.Store) echo.HandlerFunc {
 	return func(c *echo.Context) error {
-		latest, err := store.Latest(c.Request().Context(), listedCampaigns)
+		read := store.Latest
+		switch c.QueryParam("status") {
+		case "":
+		case "approved":
+			read = store.LastApproved
+		default:
+			return sendError(c, http.StatusBadRequest, "status can only be approved")
+		}
+		campaigns, err := read(c.Request().Context(), listedCampaigns)
 		if err != nil {
 			return sendCampaignError(c, err)
 		}
 		response := campaignsResponse{Campaigns: []campaignResponse{}}
-		for _, saved := range latest {
+		for _, saved := range campaigns {
 			response.Campaigns = append(response.Campaigns, newCampaignResponse(saved))
 		}
 		return c.JSON(http.StatusOK, response)
