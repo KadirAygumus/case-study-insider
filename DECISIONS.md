@@ -641,3 +641,13 @@ The Delivery Status page now starts with the SMS and email totals of all campaig
 **The totals are counted every two seconds,** and the chosen campaign every second, because counting the messages of all campaigns is more work. Both stop when no message waits.
 
 **Alternatives:** keeping the page for one campaign only. Or keeping a running total in its own table, which is faster with millions of messages but can become wrong.
+
+## 43. The AI answers while the page is open, not in a background worker
+
+A chat is saved as soon as the marketer sends a message, but the AI's answer still belongs to the open page. When the page is closed before the answer is there, the message is marked as not answered and has to be sent again. The browser asks before the marketer leaves.
+
+**Why not in the background:** the case asks for a queue for sending the SMS and emails, and we have that. For the AI it asks that the texts stream onto the screen, which already works. A worker would need its own queue for the AI, a way to pass the text on to the page while it is being written, and a new way to stop. The server would also have to save the chats and drafts, which the page does now. That is a large change to working parts, for a gain only when someone leaves while waiting.
+
+**Alternative:** a worker that takes the requests from a queue in PostgreSQL. The marketer could then leave the page and find the answer later. This is a good next step after the hand-in.
+
+**What we give up:** an answer is lost when the page is closed too early, and each request needs its own open tab.
