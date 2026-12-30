@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 
 import { ApiError } from '@/api/client'
+import { newKey } from '@/api/key'
 import { Campaign } from '@/api/types'
 
 import { campaignApi, type CampaignApi, type SavedCampaign } from './api'
@@ -137,9 +138,4 @@ export function useEditor(api: CampaignApi = campaignApi) {
   }
 
   return { campaign, current, id, mistakes, approved, unsaved, busy, problem, show, edit, save, load, approve, startOver }
-}
-
-/** Not crypto.randomUUID, which browsers only allow on localhost and with HTTPS. */
-function newKey(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }

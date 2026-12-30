@@ -1,18 +1,7 @@
-import { ref } from 'vue'
+import type { ListedCampaign } from './api'
 
-import { loadCampaigns, type ListedCampaign } from './api'
-
-/** The newest saved campaigns. */
-export function useCampaigns(read: () => Promise<ListedCampaign[]> = loadCampaigns) {
-  /** Null until the first answer. */
-  const campaigns = ref<ListedCampaign[] | null>(null)
-  const failed = ref(false)
-
-  async function load() {
-    const answer = await read().catch(() => null)
-    failed.value = answer === null
-    if (answer) campaigns.value = answer
-  }
-
-  return { campaigns, failed, load }
+/** Null when none of them is approved. */
+export function lastApproved(campaigns: ListedCampaign[]): ListedCampaign | null {
+  const time = ({ approved_at }: ListedCampaign) => (approved_at ? Date.parse(approved_at) : 0)
+  return campaigns.filter(({ status }) => status === 'approved').sort((a, b) => time(b) - time(a))[0] ?? null
 }

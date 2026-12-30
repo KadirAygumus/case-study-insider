@@ -4,6 +4,7 @@ import { ApiError } from '@/api/client'
 import type { Campaign } from '@/api/types'
 
 import type { Compose, ComposeAnswer, Proposal, Update } from './api'
+import type { Message } from './chats'
 import { useConversation } from './conversation'
 
 const campaign: Campaign = {
@@ -46,7 +47,7 @@ test('a request becomes a proposal', async () => {
 test('answers go along with the request and the questions so far', async () => {
   const { compose, chat, onProposal } = start(asks('Hangi kanal?'), asks('Kaç gün?'), proposes())
   await chat.send('İndirim gönder')
-  expect(chat.messages.value.at(-1)).toEqual({ from: 'assistant', text: 'Hangi kanal?' })
+  expect(chat.messages.value.at(-1)).toEqual({ from: 'assistant', text: 'Hangi kanal?', question: true })
   await chat.send('SMS')
   expect(onProposal).not.toHaveBeenCalled()
   await chat.send('30')
@@ -170,7 +171,7 @@ test('stopping without a request changes nothing', async () => {
   await chat.send('one')
   chat.stop()
 
-  expect(chat.messages.value).toEqual([{ from: 'marketer', text: 'one' }, { from: 'assistant', text: 'Hangi kanal?' }])
+  expect(chat.messages.value).toEqual([{ from: 'marketer', text: 'one' }, { from: 'assistant', text: 'Hangi kanal?', question: true }])
 })
 
 test('a new message takes the place of the running one', async () => {
@@ -272,4 +273,34 @@ test('without a reply from the AI, the page says itself that the campaign is rea
     'Your campaign is ready. 187 people match.',
     'Your campaign is updated. 187 people match.',
   ])
+})
+
+test('a saved chat goes on with its open question', async () => {
+  const before = start(asks('Hangi kanal?'), asks('Kaç gün?'))
+  await before.chat.send('Bir şey')
+  before.chat.startOver()
+  before.compose.mockResolvedValueOnce(proposes()).mockResolvedValueOnce(asks('Hangi kanal?')).mockResolvedValueOnce(asks('Kaç gün?'))
+  await before.chat.send('İlk kampanya')
+  await before.chat.send('İndirim gönder')
+  await before.chat.send('SMS')
+  const saved: Message[] = JSON.parse(JSON.stringify(before.chat.messages.value))
+
+  const { compose, chat } = start(proposes())
+  chat.load(saved)
+  await chat.send('30')
+
+  expect(compose.mock.lastCall?.[0]).toEqual({
+    request: 'İndirim gönder',
+    answers: [{ question: 'Hangi kanal?', answer: 'SMS' }, { question: 'Kaç gün?', answer: '30' }],
+    campaign: null,
+  })
+})
+
+test('a message whose answer never came is marked when the chat is opened again', async () => {
+  const { compose, chat } = start(proposes())
+  chat.load([{ from: 'marketer', text: 'one' }, { from: 'assistant', text: 'Hangi kanal?', question: true }, { from: 'marketer', text: 'SMS' }])
+  expect(chat.messages.value.at(-1)?.unanswered).toBe('failed')
+  await chat.send('E-posta')
+
+  expect(compose.mock.lastCall?.[0]).toEqual({ request: 'one', answers: [{ question: 'Hangi kanal?', answer: 'E-posta' }], campaign: null })
 })

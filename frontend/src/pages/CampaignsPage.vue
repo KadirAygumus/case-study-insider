@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 
+import { useLoaded } from '@/api/loaded'
 import Button from '@/components/atoms/Button.vue'
 import Icon from '@/components/atoms/Icon.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import Notice from '@/components/molecules/Notice.vue'
+import { loadCampaigns } from '@/modules/campaign/api'
 import CampaignTable from '@/modules/campaign/CampaignTable.vue'
-import { useCampaigns } from '@/modules/campaign/list'
+import { loadUnfinishedChats } from '@/modules/composer/chats'
 
 import { addresses } from './address'
 import AppHeader from './AppHeader.vue'
+import { rowsOf } from './rows'
 
-const { campaigns, failed, load } = useCampaigns()
+const { answer: rows, failed, load } = useLoaded(async () => rowsOf(...(await Promise.all([loadCampaigns(), loadUnfinishedChats()]))))
 
 onMounted(load)
 </script>
@@ -32,9 +35,9 @@ onMounted(load)
         Nothing is lost. You can try again.
         <template #action><Button variant="danger" @click="load">Try again</Button></template>
       </Notice>
-      <p v-else-if="!campaigns" class="flex items-center gap-2 text-on-surface-soft"><Spinner /> Loading your campaigns…</p>
-      <p v-else-if="!campaigns.length" class="text-on-surface-soft">You haven't saved a campaign yet.</p>
-      <CampaignTable v-if="campaigns?.length" :campaigns="campaigns" />
+      <p v-else-if="!rows" class="flex items-center gap-2 text-on-surface-soft"><Spinner /> Loading your campaigns…</p>
+      <p v-else-if="!rows.length" class="text-on-surface-soft">You haven't started a campaign yet.</p>
+      <CampaignTable v-if="rows?.length" :rows="rows" />
     </main>
   </div>
 </template>

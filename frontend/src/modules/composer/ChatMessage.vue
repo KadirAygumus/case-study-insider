@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Message } from './conversation'
+import type { Message } from './chats'
 
 defineProps<{ message: Message }>()
 

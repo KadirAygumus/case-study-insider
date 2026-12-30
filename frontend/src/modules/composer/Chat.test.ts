@@ -5,7 +5,7 @@ import { renderToString } from 'vue/server-renderer'
 import Chat from './Chat.vue'
 
 const render = (props: object) =>
-  renderToString(createSSRApp(Chat, { title: 'New campaign', messages: [{ from: 'marketer', text: 'İndirim' }], step: null, problem: null, hasCampaign: false, closed: false, ...props }))
+  renderToString(createSSRApp(Chat, { title: 'New campaign', messages: [{ from: 'marketer', text: 'İndirim' }], step: null, problem: null, hasCampaign: false, locked: false, saving: false, ...props }))
 
 test.each([
   ['thinking', 'Thinking…'],

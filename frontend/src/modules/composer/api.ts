@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { ApiError, stream } from '@/api/client'
 import { Campaign, Reach, Texts } from '@/api/types'
 
-/** Everything the backend needs, because it remembers nothing between two messages. */
+/** Everything the AI needs, because it remembers nothing between two messages. */
 export type ComposeRequest = {
   request: string
   answers: { question: string; answer: string }[]

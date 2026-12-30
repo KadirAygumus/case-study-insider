@@ -601,3 +601,31 @@ The list from decision 38 is now a page with a table, as in the Stitch design, a
 **Alternatives:** keeping the cards on the start page, or adding Vue Router, which changes pages without loading again.
 
 **What differs from the design:** a campaign shows its number and the start of its text, because it has no name. The number of people is missing, because it is only fixed when a campaign is approved. The status is only "Draft" or "Approved", and the delivery is shown in the campaign itself. The team name is left out, because there are no teams.
+
+## 40. An approved campaign has a delivery page
+
+After the approval, the page from the Stitch design opens: the overall progress, a card for each channel and a table with the reasons why messages failed or were skipped. Before, this was a small card above the campaign, next to a chat and fields that no longer worked.
+
+**A draft opens in the composer and an approved campaign on its delivery page,** also when someone uses the other address. So the composer only handles campaigns that can still change.
+
+**"Delivery Status" in the menu opens the campaign that was approved last.** The page always belongs to one campaign, and this is most likely the one the marketer wants to see. It only looks at the 20 newest campaigns, because the list has no more.
+
+**Alternatives:** keeping the card in the composer, which left most of the screen without a use. Or leaving the page out of the menu, but then it was hard to find.
+
+**What differs from the design:** the page also shows the audience and the texts, because otherwise nobody could see what was sent. The table names the channel.
+
+## 41. Chats and drafts are saved by themselves
+
+A chat is saved as soon as the marketer sends a message, and the campaign as a draft as soon as the AI has prepared it. Before, a request was lost when the page was closed too early, and a saved campaign opened without its chat.
+
+**Only what the AI wrote is saved by itself.** The marketer's own edits still wait for "Save draft", because an edit can be half finished. Nothing is sent without an approval, as before.
+
+**Chats have their own table and module.** A campaign must have an audience and texts, and a first message has neither, so saving it as a campaign would mean giving up those checks. The composer still saves nothing, and the AI has no tool for saving: the web page saves the answer after the backend has checked it.
+
+**The page sends the whole chat every time,** under a random id that it chose itself. So repeating a save after a lost connection is safe.
+
+**The AI doesn't read the old messages.** It gets the current campaign and the open question, as before. The history is for the marketer.
+
+**Alternatives:** saving only with the button, as before. Or keeping the chat in the browser, but then another browser wouldn't show it.
+
+**What we give up:** every try stays in the list, because there is no way to delete one. With the same campaign open in two tabs, the chat that was saved last wins.

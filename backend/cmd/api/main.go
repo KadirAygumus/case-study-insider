@@ -69,6 +69,7 @@ func run() error {
 		People:     people,
 		Assistant:  assistant,
 		Campaigns:  queries.NewCampaignStore(db),
+		Chats:      queries.NewChatStore(db),
 		Deliveries: queries.NewDeliveryStore(db),
 	})
 	if err := start.Start(ctx, api); err != nil && !errors.Is(err, http.ErrServerClosed) {

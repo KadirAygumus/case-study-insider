@@ -2,12 +2,13 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import Badge from '@/components/atoms/Badge.vue'
+import Button from '@/components/atoms/Button.vue'
 import Icon from '@/components/atoms/Icon.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import Notice from '@/components/molecules/Notice.vue'
 import AudienceCard from '@/modules/audience/AudienceCard.vue'
 import { useReach } from '@/modules/audience/reach'
-import { addressWith, idFrom } from '@/modules/campaign/address'
+import { idFrom } from '@/modules/campaign/address'
 import ApproveDialog from '@/modules/campaign/ApproveDialog.vue'
 import AssistantNotes from '@/modules/campaign/AssistantNotes.vue'
 import ChannelSelect from '@/modules/campaign/ChannelSelect.vue'
@@ -17,10 +18,11 @@ import { isOutdated } from '@/modules/campaign/problems'
 import SaveBar from '@/modules/campaign/SaveBar.vue'
 import WritingCard from '@/modules/campaign/WritingCard.vue'
 import Chat from '@/modules/composer/Chat.vue'
+import { loadCampaignChat, loadChat } from '@/modules/composer/chats'
 import { useConversation } from '@/modules/composer/conversation'
-import DeliveryCard from '@/modules/delivery/DeliveryCard.vue'
-import { useProgress } from '@/modules/delivery/progress'
+import { useHistory } from '@/modules/composer/history'
 
+import { addresses, addressOf, chatAddress, chatFrom } from './address'
 import AppHeader from './AppHeader.vue'
 
 const notes = ref<string[]>([])
@@ -32,21 +34,38 @@ const { messages, llm, update, busy: composing, problem, ...chat } = useConversa
     editor.show(proposal)
     showReach(proposal.reach)
     notes.value = proposal.notes
+    // Only what the AI wrote is saved by itself. An edit can be half finished.
+    void editor.save()
   },
 })
-
-const { progress, lost: progressLost, ...delivery } = useProgress()
+const { id: chatId, problem: historyProblem, saveFailed: chatNotSaved, unsaved: chatUnsaved, ...history } = useHistory()
 
 const title = computed(() => (id.value ? `Campaign ${id.value}` : 'New campaign'))
 const growing = computed(() => (update.value?.type === 'writing' ? update.value.texts : null))
-// The AI's answer would replace whatever is typed in the meantime.
-const locked = computed(() => composing.value || approved.value)
-
 async function open(id: number) {
   await editor.load(id)
-  if (!campaign.value || saveProblem.value) return
+  if (!campaign.value || saveProblem.value || approved.value) return
   notes.value = []
-  await count(campaign.value.rule)
+  void count(campaign.value.rule)
+}
+
+const opening = ref(false)
+/** Opens what the address names. A chat that has a campaign opens it too. */
+async function openAddress() {
+  const named = idFrom(location.href)
+  const chatNamed = chatFrom(location.href)
+  if (!named && !chatNamed) return
+  opening.value = true
+  // Not again after an error of the chat, because the marketer may have edited the campaign.
+  if (named && !campaign.value) await open(named)
+  // Without its campaign, the old chat would go on with another one.
+  if (!named || campaign.value) {
+    const saved = await history.open(() => (named ? loadCampaignChat(named) : loadChat(chatNamed!)))
+    if (!named && saved?.campaign_id) await open(saved.campaign_id)
+    if (saved && (!saved.campaign_id || campaign.value)) chat.load(saved.messages)
+    else if (saved) history.startOver()
+  }
+  opening.value = false
 }
 
 const confirming = ref(false)
@@ -61,11 +80,12 @@ function confirm() {
 async function approve() {
   await editor.approve()
   // Any other problem is shown in the dialog, where the marketer can try again.
-  if (approved.value || (saveProblem.value && isOutdated(saveProblem.value))) confirming.value = false
+  if (saveProblem.value && isOutdated(saveProblem.value)) confirming.value = false
 }
 
 function startOver() {
   chat.startOver()
+  history.startOver()
   editor.startOver()
   showReach(null)
   notes.value = []
@@ -73,21 +93,25 @@ function startOver() {
 
 /** The browser asks before a link or a reload throws the marketer's work away. */
 function askBeforeLeaving(event: BeforeUnloadEvent) {
-  if (unsaved.value || composing.value) event.preventDefault()
+  if (unsaved.value || composing.value || chatUnsaved.value) event.preventDefault()
 }
 
 onMounted(() => {
   addEventListener('beforeunload', askBeforeLeaving)
-  const id = idFrom(location.href)
-  if (id) void open(id)
+  void openAddress()
 })
 onUnmounted(() => removeEventListener('beforeunload', askBeforeLeaving))
-// Right after the approval, and when an approved campaign is opened again.
-watch(
-  () => (approved.value ? id.value : null),
-  (id) => (id ? delivery.follow(id) : delivery.stop()),
-)
-watch(id, (id) => history.replaceState(null, '', addressWith(location.href, id)))
+watch([messages, id], () => messages.value.length && history.keep({ campaign_id: id.value, messages: messages.value }), { deep: true })
+const address = computed(() => {
+  if (id.value) return addressOf({ id: id.value, status: 'draft' })
+  return messages.value.length ? chatAddress(chatId.value) : addresses.composer
+})
+watch(address, (address) => window.history.replaceState(null, '', address))
+// Right after the approval, and when an approved campaign is opened here. It replaces
+// this page, because going back to it would only lead to the delivery page again.
+watch(approved, () => {
+  if (approved.value && id.value) location.replace(addressOf({ id: id.value, status: 'approved' }))
+})
 </script>
 
 <template>
@@ -96,32 +120,47 @@ watch(id, (id) => history.replaceState(null, '', addressWith(location.href, id))
       <Badge v-if="llm === 'mock'" title="Prepared answers instead of a real AI model"><Icon name="demo" /> Demo mode</Badge>
     </AppHeader>
 
-    <main class="grid flex-1 lg:min-h-0 lg:grid-cols-[2fr_3fr]">
+    <main v-if="approved" class="grid flex-1 place-items-center p-6 text-on-surface-soft">
+      <p class="flex items-center gap-2"><Spinner /> Opening the delivery status…</p>
+    </main>
+    <main v-else class="grid flex-1 lg:min-h-0 lg:grid-cols-[2fr_3fr]">
       <Chat
         :title="title"
         :messages="messages"
         :step="update?.type ?? null"
         :problem="problem"
         :has-campaign="campaign !== null"
-        :closed="approved"
+        :locked="opening || historyProblem?.canRetry === true"
+        :saving="saving"
         class="border-b border-line lg:border-r lg:border-b-0"
         @send="chat.send"
         @stop="chat.stop"
         @retry="chat.retry"
         @start-over="startOver"
-      />
+      >
+        <template #notice>
+          <p v-if="opening" class="flex items-center gap-2 text-on-surface-soft"><Spinner /> Opening your chat…</p>
+          <Notice v-else-if="historyProblem" tone="error" icon="offline" :title="historyProblem.message">
+            {{ historyProblem.canRetry ? 'Your chat can\'t be opened right now.' : 'You can start a new one here.' }}
+            <template v-if="historyProblem.canRetry" #action><Button variant="danger" @click="openAddress">Try again</Button></template>
+          </Notice>
+          <Notice v-else-if="chatNotSaved" tone="warning" icon="offline" title="This chat isn't saved right now">
+            You can go on, but the newest messages may be missing when you come back.
+          </Notice>
+        </template>
+      </Chat>
 
       <section aria-label="Campaign preview" class="flex min-h-0 flex-col">
         <template v-if="campaign">
           <div class="flex-1 overflow-y-auto p-6">
             <div class="mx-auto flex max-w-4xl flex-col gap-4">
-              <DeliveryCard v-if="approved" :progress="progress" :lost="progressLost" />
+              <!-- Everything is locked while the AI works, because its answer would replace what is typed. -->
               <AudienceCard :rule="campaign.rule" :reach="reach" :failed="countFailed" @count-again="count(campaign.rule)">
-                <ChannelSelect :model-value="campaign.channels" :locked="locked" @update:model-value="editor.edit({ channels: $event })" />
+                <ChannelSelect :model-value="campaign.channels" :locked="composing" @update:model-value="editor.edit({ channels: $event })" />
               </AudienceCard>
               <WritingCard v-if="growing" :texts="growing" />
               <!-- Hidden and not removed, so that it remembers the open tab. -->
-              <MessageCard v-show="!growing" :campaign="campaign" :mistakes="mistakes" :locked="locked" @edit="editor.edit" />
+              <MessageCard v-show="!growing" :campaign="campaign" :mistakes="mistakes" :locked="composing" @edit="editor.edit" />
               <AssistantNotes v-if="notes.length" :notes="notes" />
             </div>
           </div>
@@ -130,9 +169,8 @@ watch(id, (id) => history.replaceState(null, '', addressWith(location.href, id))
             :problem="confirming ? null : saveProblem"
             :saved="id !== null"
             :unsaved="unsaved"
-            :approved="approved"
             :busy="saving"
-            :locked="locked"
+            :locked="composing"
             @save="editor.save"
             @approve="confirm"
             @reload="id && open(id)"

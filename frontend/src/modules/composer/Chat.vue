@@ -9,7 +9,8 @@ import Notice from '@/components/molecules/Notice.vue'
 
 import type { Update } from './api'
 import ChatMessage from './ChatMessage.vue'
-import type { Message, Problem } from './conversation'
+import type { Message } from './chats'
+import type { Problem } from './conversation'
 import ExampleRequests from './ExampleRequests.vue'
 
 const props = defineProps<{
@@ -20,8 +21,10 @@ const props = defineProps<{
   problem: Problem | null
   /** Whether there is a campaign that the next message would change. */
   hasCampaign: boolean
-  /** An approved campaign can't be changed anymore. */
-  closed: boolean
+  /** While a saved chat is loading, because a new message could replace it. */
+  locked: boolean
+  /** While the campaign is being saved, because it would lose its chat. */
+  saving: boolean
 }>()
 const emit = defineEmits<{ send: [text: string]; stop: []; retry: []; startOver: [] }>()
 
@@ -31,7 +34,7 @@ const text = ref('')
 const thread = useTemplateRef('thread')
 
 function send() {
-  if (!text.value.trim() || props.closed) return
+  if (!text.value.trim() || props.locked) return
   emit('send', text.value)
   text.value = ''
 }
@@ -60,15 +63,16 @@ watch(
         <h1 class="font-headline text-headline">{{ title }}</h1>
         <p class="text-small text-on-surface-soft">Describe your campaign in plain language.</p>
       </div>
-      <Button v-if="messages.length || hasCampaign" variant="secondary" :disabled="step !== null" @click="emit('startOver')">Start over</Button>
+      <Button v-if="messages.length || hasCampaign" variant="secondary" :disabled="step !== null || saving" @click="emit('startOver')">Start over</Button>
     </div>
 
     <div ref="thread" class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
-      <ExampleRequests v-if="!messages.length && !hasCampaign" class="my-auto" @choose="emit('send', $event)" />
-      <p v-else-if="!messages.length" class="my-auto text-center text-on-surface-soft">
-        {{ closed ? 'This campaign is approved and can no longer be changed.' : 'This is your saved campaign. Say what to change, or edit it yourself.' }}
+      <slot name="notice" />
+      <ExampleRequests v-if="!messages.length && !hasCampaign && !locked" class="my-auto" @choose="emit('send', $event)" />
+      <p v-else-if="!messages.length && !locked" class="my-auto text-center text-on-surface-soft">
+        This is your saved campaign. Say what to change, or edit it yourself.
       </p>
-      <div v-else role="log" class="flex flex-col gap-4">
+      <div v-else-if="messages.length" role="log" class="flex flex-col gap-4">
         <ChatMessage v-for="(message, i) in messages" :key="i" :message="message" />
         <p v-if="step" class="flex items-center gap-2 text-on-surface-soft"><Spinner /> {{ steps[step] }}</p>
       </div>
@@ -84,12 +88,12 @@ watch(
       <TextArea
         v-model="text"
         aria-label="Your message"
-        :disabled="closed"
+        :disabled="locked"
         :placeholder="messages.length || hasCampaign ? 'Answer, or say what to change…' : 'Who should get which offer?'"
         @keydown.enter="onEnter"
       />
       <Button v-if="step" variant="secondary" @click="emit('stop')"><Icon name="stop" /> Stop</Button>
-      <Button type="submit" :disabled="closed || !text.trim()"><Icon name="send" /> Send</Button>
+      <Button type="submit" :disabled="locked || !text.trim()"><Icon name="send" /> Send</Button>
     </form>
   </section>
 </template>

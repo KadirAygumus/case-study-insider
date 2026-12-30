@@ -4,10 +4,9 @@ import { computed } from 'vue'
 import type { Reach, Rule } from '@/api/types'
 import Button from '@/components/atoms/Button.vue'
 import Card from '@/components/atoms/Card.vue'
-import Chip from '@/components/atoms/Chip.vue'
 import Notice from '@/components/molecules/Notice.vue'
 
-import { describeCondition } from './describe'
+import RuleChips from './RuleChips.vue'
 
 const { rule, reach } = defineProps<{
   rule: Rule
@@ -31,11 +30,7 @@ const numbers = computed(() => [
       <h2 class="font-headline text-headline">Audience</h2>
       <slot />
     </div>
-    <ul class="flex flex-wrap gap-2">
-      <li v-for="condition in rule.conditions" :key="describeCondition(condition)">
-        <Chip>{{ describeCondition(condition) }}</Chip>
-      </li>
-    </ul>
+    <RuleChips :rule="rule" />
     <Notice v-if="reach?.matched === 0" tone="warning" icon="nobody" title="Nobody matches this audience">
       Ask in the chat for more cities or a longer period.
     </Notice>

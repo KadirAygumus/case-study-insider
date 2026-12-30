@@ -10,6 +10,7 @@ import (
 	"github.com/KadirAygumus/case-study-insider/backend/internal/health"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/audience"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/campaign"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/chat"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/composer"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/delivery"
 )
@@ -20,6 +21,7 @@ type Parts struct {
 	People     audience.Store
 	Assistant  *composer.Composer
 	Campaigns  campaign.Store
+	Chats      chat.Store
 	Deliveries delivery.OverviewStore
 }
 
@@ -39,6 +41,10 @@ func New(p Parts) *echo.Echo {
 	e.PUT("/campaigns/:id", updateCampaign(p.Campaigns))
 	e.POST("/campaigns/:id/approve", approveCampaign(p.Campaigns))
 	e.GET("/campaigns/:id/delivery", showProgress(p.Campaigns, p.Deliveries))
+	e.GET("/campaigns/:id/chat", getCampaignChat(p.Chats))
+	e.GET("/chats", listUnfinishedChats(p.Chats))
+	e.GET("/chats/:id", getChat(p.Chats))
+	e.PUT("/chats/:id", saveChat(p.Chats))
 	return e
 }
 

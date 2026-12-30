@@ -4,9 +4,8 @@ import { ApiError } from '@/api/client'
 import type { Campaign } from '@/api/types'
 
 import { compose as composeWithApi, type Compose, type ComposeRequest, type Proposal, type Update } from './api'
+import type { Message } from './chats'
 
-/** The AI doesn't know about an unanswered message later. */
-export type Message = { from: 'marketer' | 'assistant'; text: string; unanswered?: 'stopped' | 'failed' }
 export type Problem = { message: string; canRetry: boolean }
 
 /** What the marketer said. The campaign is added when it's sent, so it has their latest edits. */
@@ -27,8 +26,6 @@ export function useConversation(screen: Screen, compose: Compose = composeWithAp
   const busy = computed(() => update.value !== null)
   const problem = ref<Problem | null>(null)
 
-  // The question that waits for an answer, with what was said before it.
-  let open: { words: Words; question: string } | null = null
   let failed: Words | null = null
   let running: AbortController | null = null
 
@@ -43,6 +40,7 @@ export function useConversation(screen: Screen, compose: Compose = composeWithAp
     stop()
     // The marketer didn't try again, so the last message stays without an answer.
     if (problem.value) messages.value.at(-1)!.unanswered = 'failed'
+    const open = openQuestion(messages.value)
     messages.value.push({ from: 'marketer', text })
     if (open) {
       const { words, question } = open
@@ -69,8 +67,15 @@ export function useConversation(screen: Screen, compose: Compose = composeWithAp
     if (busy.value) return
     messages.value = []
     problem.value = null
-    open = null
     failed = null
+  }
+
+  /** Goes on with a saved chat. */
+  function load(saved: Message[]) {
+    messages.value = [...saved]
+    const last = messages.value.at(-1)
+    // The page was closed before the AI answered.
+    if (last?.from === 'marketer') last.unanswered ??= 'failed'
   }
 
   async function ask(words: Words) {
@@ -84,12 +89,10 @@ export function useConversation(screen: Screen, compose: Compose = composeWithAp
       if (running !== mine) return
       llm.value = answer.llm
       if (answer.proposal) {
-        open = null
         screen.onProposal(answer.proposal)
         messages.value.push({ from: 'assistant', text: answer.proposal.reply.trim() || summarize(answer.proposal, campaign !== null) })
       } else {
-        open = { words, question: answer.question }
-        messages.value.push({ from: 'assistant', text: answer.question })
+        messages.value.push({ from: 'assistant', text: answer.question, question: true })
       }
     } catch (error) {
       if (running !== mine) return
@@ -107,7 +110,22 @@ export function useConversation(screen: Screen, compose: Compose = composeWithAp
     }
   }
 
-  return { messages, llm, update, busy, problem, send, stop, retry, startOver }
+  return { messages, llm, update, busy, problem, send, stop, retry, startOver, load }
+}
+
+/** The question that waits for an answer, with what was said before it. */
+function openQuestion(messages: Message[]): { words: Words; question: string } | null {
+  const answered = messages.filter((message) => !message.unanswered)
+  const question = answered.pop()
+  let words = answered.pop()
+  if (!question?.question || !words) return null
+
+  const answers: Words['answers'] = []
+  while (answered.at(-1)?.question && answered.length > 1) {
+    answers.unshift({ question: answered.pop()!.text, answer: words.text })
+    words = answered.pop()!
+  }
+  return { words: { request: words.text, answers }, question: question.text }
 }
 
 /** Only for when the AI wrote no reply. */

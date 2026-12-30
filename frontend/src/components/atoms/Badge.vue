@@ -1,9 +1,11 @@
 <script setup lang="ts">
-const { tone = 'neutral' } = defineProps<{ tone?: 'neutral' | 'success' }>()
+const { tone = 'neutral' } = defineProps<{ tone?: 'neutral' | 'success' | 'warning' | 'error' }>()
 
 const looks = {
   neutral: 'border-line bg-surface-strong text-on-surface-soft',
   success: 'border-transparent bg-success-container text-on-success-container',
+  warning: 'border-transparent bg-warning-container text-on-warning-container',
+  error: 'border-transparent bg-error-container text-on-error-container',
 }
 </script>
 

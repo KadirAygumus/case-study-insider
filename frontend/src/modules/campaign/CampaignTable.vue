@@ -1,15 +1,23 @@
+<script lang="ts">
+export type CampaignRow = {
+  title: string
+  href: string
+  /** The start of it is shown below the title. */
+  text: string
+  channels: string
+  status: 'draft' | 'approved'
+  created_at: string
+}
+</script>
+
 <script setup lang="ts">
 import Badge from '@/components/atoms/Badge.vue'
 import Icon from '@/components/atoms/Icon.vue'
 
-import { linkTo } from './address'
-import type { ListedCampaign } from './api'
+import { formatDate } from './dates'
 import PersonalText from './PersonalText.vue'
-import { channelNames } from './texts'
 
-defineProps<{ campaigns: ListedCampaign[] }>()
-
-const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+defineProps<{ rows: CampaignRow[] }>()
 </script>
 
 <template>
@@ -21,20 +29,20 @@ const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle:
         </tr>
       </thead>
       <tbody class="divide-y divide-line">
-        <tr v-for="campaign in campaigns" :key="campaign.id" class="transition-colors hover:bg-surface-soft">
+        <tr v-for="row in rows" :key="row.href" class="transition-colors hover:bg-surface-soft">
           <td class="min-w-56 px-4 py-3">
-            <a :href="linkTo(campaign.id)" class="text-title text-primary hover:underline">Campaign {{ campaign.id }}</a>
+            <a :href="row.href" class="text-title text-primary hover:underline">{{ row.title }}</a>
             <p class="line-clamp-1 text-small text-on-surface-soft">
-              <PersonalText :text="campaign.sms || campaign.email_subject" name="" />
+              <PersonalText :text="row.text" name="" />
             </p>
           </td>
-          <td class="min-w-32 px-4 py-3 text-on-surface-soft">{{ channelNames[campaign.channels] }}</td>
+          <td class="min-w-32 px-4 py-3 text-on-surface-soft">{{ row.channels }}</td>
           <td class="px-4 py-3">
-            <Badge v-if="campaign.status === 'approved'" tone="success"><Icon name="check" class="size-4" /> Approved</Badge>
+            <Badge v-if="row.status === 'approved'" tone="success"><Icon name="check" class="size-4" /> Approved</Badge>
             <Badge v-else><Icon name="notes" class="size-4" /> Draft</Badge>
           </td>
           <td class="px-4 py-3 whitespace-nowrap text-on-surface-soft tabular-nums">
-            <time :datetime="campaign.created_at">{{ dates.format(new Date(campaign.created_at)) }}</time>
+            <time :datetime="row.created_at">{{ formatDate(row.created_at) }}</time>
           </td>
         </tr>
       </tbody>

@@ -13,7 +13,7 @@ const campaign: Campaign = {
   email_subject: 'Konu',
   email_body: 'Metin',
 }
-const saved = (version: number, changes: Partial<SavedCampaign> = {}): SavedCampaign => ({ ...campaign, id: 7, version, status: 'draft', ...changes })
+const saved = (version: number, changes: Partial<SavedCampaign> = {}): SavedCampaign => ({ ...campaign, id: 7, version, status: 'draft', approved_at: null, ...changes })
 
 function start(changes: Partial<CampaignApi> = {}) {
   const api = {

@@ -5,7 +5,7 @@ import { addresses, type Page } from './address'
 
 defineProps<{ page: Page }>()
 
-const titles: Record<Page, string> = { composer: 'Composer', campaigns: 'Campaigns' }
+const titles: Record<Page, string> = { composer: 'Composer', delivery: 'Delivery Status', campaigns: 'Campaigns' }
 const pages = Object.keys(titles) as Page[]
 </script>
 

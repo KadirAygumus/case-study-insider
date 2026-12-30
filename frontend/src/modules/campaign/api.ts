@@ -8,6 +8,7 @@ export const SavedCampaign = Campaign.extend({
   /** Goes up with every save. An edit has to name the version it is based on. */
   version: z.number(),
   status: z.enum(['draft', 'approved']),
+  approved_at: z.iso.datetime({ offset: true }).nullable(),
 })
 export type SavedCampaign = z.infer<typeof SavedCampaign>
 
