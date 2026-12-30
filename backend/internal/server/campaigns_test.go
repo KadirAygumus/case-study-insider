@@ -49,8 +49,13 @@ var fortyPeople = countFunc(func(context.Context, segment.Rule) (audience.Reach,
 })
 
 func postCompose(ctx context.Context, llm composer.LLM, people audience.Store, body string) *httptest.ResponseRecorder {
+	return postComposeAs(ctx, "", llm, people, body)
+}
+
+func postComposeAs(ctx context.Context, accept string, llm composer.LLM, people audience.Store, body string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/campaigns/compose", strings.NewReader(body))
+	req.Header.Set("Accept", accept)
 	assistant := composer.New(llm, people, composer.Limits{Counts: 5, Questions: 2})
 	New(Parts{People: people, Assistant: assistant}).ServeHTTP(rec, req)
 	return rec
@@ -143,4 +148,53 @@ func TestComposeChangesTheCampaignOnTheScreen(t *testing.T) {
 	checkResponse(t, rec, http.StatusOK, `{"llm":"test","question":"","proposal":{"rule":`+bursaRule+
 		`,"channels":"sms_only","sms":"Kısa","email_subject":"","email_body":"","notes":[],`+
 		`"reach":{"matched":40,"sms":30,"email":20,"both":10}},"counts":[]}`)
+}
+
+const changeBursa = `{"request":"Kısalt","campaign":{"rule":` + bursaRule + `,"channels":"sms_only","sms":"Uzun","email_subject":"","email_body":""}}`
+
+func TestComposeSendsLines(t *testing.T) {
+	llm := calls("rewrite_messages", `{"sms":"Kısa","email_subject":"","email_body":"","notes":[]}`)
+	rec := postComposeAs(t.Context(), "application/x-ndjson", llm, fortyPeople, changeBursa)
+
+	if got := rec.Header().Get("Content-Type"); rec.Code != http.StatusOK || got != "application/x-ndjson" {
+		t.Errorf("status = %d, content type = %q", rec.Code, got)
+	}
+	// nginx would otherwise collect the lines first.
+	if rec.Header().Get("X-Accel-Buffering") != "no" || !rec.Flushed {
+		t.Errorf("headers = %v, flushed = %v, want every line at once", rec.Header(), rec.Flushed)
+	}
+	want := `{"type":"thinking"}
+{"type":"writing","texts":{"sms":"Kısa","email_subject":"","email_body":""}}
+{"type":"result","result":{"llm":"test","question":"","proposal":{"rule":` + bursaRule +
+		`,"channels":"sms_only","sms":"Kısa","email_subject":"","email_body":"","notes":[],"reach":{"matched":40,"sms":30,"email":20,"both":10}},"counts":[]}}
+`
+	if got := rec.Body.String(); got != want {
+		t.Errorf("lines =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestComposeSaysInALineWhatWentWrong(t *testing.T) {
+	broken := llmFunc(func(context.Context) ([]composer.ToolCall, error) { return nil, errors.New("key sk-secret") })
+	rec := postComposeAs(t.Context(), "application/x-ndjson", broken, fortyPeople, `{"request":"Bursa"}`)
+
+	want := `{"type":"thinking"}` + "\n" + `{"type":"error","error":"the assistant can't be reached"}` + "\n"
+	if got := rec.Body.String(); got != want {
+		t.Errorf("lines = %q, want %q", got, want)
+	}
+}
+
+func TestComposeRefusesABadRequestWithoutLines(t *testing.T) {
+	rec := postComposeAs(t.Context(), "application/x-ndjson", calls("ask_marketer", `{}`), fortyPeople, `{"request":""}`)
+	checkResponse(t, rec, http.StatusBadRequest, `{"error":"request is empty"}`)
+}
+
+func TestComposeSendsNothingMoreWhenTheClientLeaves(t *testing.T) {
+	ctx, leave := context.WithCancel(t.Context())
+	rec := postComposeAs(ctx, "application/x-ndjson", llmFunc(func(ctx context.Context) ([]composer.ToolCall, error) {
+		leave()
+		return nil, ctx.Err()
+	}), fortyPeople, `{"request":"Bursa"}`)
+	if got := rec.Body.String(); got != `{"type":"thinking"}`+"\n" {
+		t.Errorf("lines = %q, want nothing after the client left", got)
+	}
 }

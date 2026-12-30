@@ -7,6 +7,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
@@ -48,7 +49,8 @@ type ruleResponse struct {
 }
 
 // composeCampaign turns the marketer's request into a question or a proposal, which
-// can be a changed version of the campaign on their screen. It saves nothing.
+// can be a changed version of the campaign on their screen. It saves nothing. A client
+// that accepts lines can watch while the texts are written.
 func composeCampaign(assistant *composer.Composer) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		var request composeRequest
@@ -58,32 +60,74 @@ func composeCampaign(assistant *composer.Composer) echo.HandlerFunc {
 
 		// This context is cancelled when the client leaves, which stops the work.
 		ctx := c.Request().Context()
-		result, err := assistant.Compose(ctx, composer.Request{Text: request.Request, Answers: request.Answers, Campaign: request.Campaign})
+		input := composer.Request{Text: request.Request, Answers: request.Answers, Campaign: request.Campaign}
+		if c.Request().Header.Get("Accept") == jsonLines {
+			return composeLive(c, assistant, input)
+		}
+		result, err := assistant.Compose(ctx, input)
 		if ctx.Err() != nil {
 			return c.NoContent(statusClientClosedRequest)
 		}
 		if err != nil {
-			return sendComposeError(c, err)
+			status, message := explainComposeError(c, err)
+			return sendError(c, status, message)
 		}
 		return c.JSON(http.StatusOK, newComposeResponse(assistant.LLM(), result))
 	}
 }
 
-// sendComposeError only logs why the model or the database failed, because that
+// composeLine is one line of a live answer. The last one has the result or an error.
+type composeLine struct {
+	// Type is a composer.Step, "result" or "error".
+	Type string `json:"type"`
+	// Texts are not checked. Only the ones in the result are.
+	Texts  *tools.Texts     `json:"texts,omitempty"`
+	Result *composeResponse `json:"result,omitempty"`
+	Error  string           `json:"error,omitempty"`
+}
+
+func composeLive(c *echo.Context, assistant *composer.Composer, request composer.Request) error {
+	ctx := c.Request().Context()
+	lines := lineWriter{c: c}
+	result, err := assistant.ComposeLive(ctx, request, func(update composer.Update) {
+		line := composeLine{Type: string(update.Step)}
+		if update.Step == composer.WritingTexts {
+			line.Texts = &update.Texts
+		}
+		lines.send(line)
+	})
+	switch {
+	case ctx.Err() != nil:
+		return nil
+	case err == nil:
+		response := newComposeResponse(assistant.LLM(), result)
+		lines.send(composeLine{Type: "result", Result: &response})
+		return nil
+	}
+	status, message := explainComposeError(c, err)
+	if !lines.started {
+		return sendError(c, status, message)
+	}
+	// It is too late for a status, because the answer started with 200.
+	lines.send(composeLine{Type: "error", Error: message})
+	return nil
+}
+
+// explainComposeError only logs why the model or the database failed, because that
 // can contain connection details.
-func sendComposeError(c *echo.Context, err error) error {
+func explainComposeError(c *echo.Context, err error) (status int, message string) {
 	var bad composer.RequestError
 	if errors.As(err, &bad) {
-		return sendError(c, http.StatusBadRequest, bad.Error())
+		return http.StatusBadRequest, bad.Error()
 	}
 	c.Logger().Error("compose failed", "error", err)
 	switch {
 	case errors.Is(err, composer.ErrLLM):
-		return sendError(c, http.StatusBadGateway, "the assistant can't be reached")
+		return http.StatusBadGateway, "the assistant can't be reached"
 	case errors.Is(err, composer.ErrNoAnswer):
-		return sendError(c, http.StatusBadGateway, "the assistant gave no valid answer")
+		return http.StatusBadGateway, "the assistant gave no valid answer"
 	default:
-		return sendError(c, http.StatusInternalServerError, "could not prepare the campaign")
+		return http.StatusInternalServerError, "could not prepare the campaign"
 	}
 }
 

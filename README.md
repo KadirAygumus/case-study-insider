@@ -50,6 +50,12 @@ curl http://localhost:8080/campaigns/compose -d '{"request": "Son 30 günde sepe
 
 `"llm": "mock"` in the answer means that no real model was used. The mock only knows two requests, and lists them when you send another one.
 
+To watch the texts while they are written, ask for lines. The last line has the complete, checked answer:
+
+```bash
+curl -N http://localhost:8080/campaigns/compose -H 'Accept: application/x-ndjson' -d '{"request": "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'"'"'daki kullanıcılara %30 indirim hatırlatması gönder. Samimi ama kısa olsun.", "answers": [{"question": "Hangi kanal?", "answer": "Önce e-posta, izin yoksa SMS"}]}'
+```
+
 To change a campaign, send it back with what should be different. Only the texts change here, and the audience stays the same:
 
 ```bash

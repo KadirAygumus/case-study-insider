@@ -475,12 +475,18 @@ The marketer can change the texts and the channel by hand. The audience only cha
 
 ## 31. Showing the texts while they are written
 
-**The growing texts are only a preview.** Only the campaign at the end has passed our checks. If a check fails and the AI starts again, the preview is cleared.
+`POST /campaigns/compose` can send its answer in lines: what the AI is doing, the texts as they grow, and at the end the complete campaign. A client asks for this with `Accept: application/x-ndjson`. Without it, the answer comes at once as before.
 
-**Streaming is an option of the LLM interface.** `Stream` in `composer/llm.go` is true or false for each request, and is only true when someone is watching. The alternative was to always stream, which is one way less to test. But then a normal request would lose `strict` for nothing. An LLM that can't stream can ignore the option.
+**The growing texts are only a preview.** Only the campaign in the last line has passed our checks. If a check fails and the AI starts again, the preview is cleared.
+
+**One JSON object on each line.** The alternative was server-sent events, the usual format for this. The browser's own reader for them can't send a request with a body, so we would have to read them ourselves too, and lines are simpler to read.
+
+**Streaming is an option of the LLM interface.** `Stream` in `composer/llm.go` is true or false for each request, and is only true when the client asked for lines. The alternative was to always stream, which is one way less to test. But then a normal request would lose `strict` for nothing. An LLM that can't stream can ignore the option.
 
 **While streaming, two tools aren't `strict`.** `strict` makes Claude's API guarantee the form of an answer, but the API can then hold the texts back until the end. So `propose_campaign` and `rewrite_messages` use Claude's faster streaming then, and the other two stay strict. Without streaming, all four are strict. Our own checks already cover the form, and Claude gets one more try. The eval set streams too, so it measures what the marketer gets.
 
+**When the client leaves,** the request to Claude stops too, so it doesn't write an answer nobody reads.
+
 **The mock streams word by word,** so this can be seen and tested for free.
 
-**What we give up:** if the connection to Claude drops in the middle of an answer, the marketer sees an error and has to ask again.
+**What we give up:** if the connection to Claude drops in the middle of an answer, the marketer sees an error and has to ask again. An error that comes after the first line is also a line, because the HTTP status was already sent.

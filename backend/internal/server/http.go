@@ -46,3 +46,26 @@ func readJSON(c *echo.Context, maxKB int64, into any) (status int, err error) {
 func sendError(c *echo.Context, status int, message string) error {
 	return c.JSON(status, map[string]string{"error": message})
 }
+
+// jsonLines is an answer with one JSON object on each line, sent as soon as it is known.
+const jsonLines = "application/x-ndjson"
+
+type lineWriter struct {
+	c *echo.Context
+	// started means that the status and the headers are already on their way.
+	started bool
+}
+
+// send ignores errors, because a client that left also cancels the request.
+func (w *lineWriter) send(line any) {
+	response := w.c.Response()
+	if !w.started {
+		w.started = true
+		response.Header().Set("Content-Type", jsonLines)
+		response.Header().Set("Cache-Control", "no-store")
+		// Otherwise nginx collects the lines first.
+		response.Header().Set("X-Accel-Buffering", "no")
+	}
+	_ = json.NewEncoder(response).Encode(line)
+	_ = http.NewResponseController(response).Flush()
+}
