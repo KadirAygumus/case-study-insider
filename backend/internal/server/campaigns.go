@@ -29,6 +29,10 @@ type composeResponse struct {
 	Question string            `json:"question"`
 	Proposal *proposalResponse `json:"proposal"`
 	Counts   []countResponse   `json:"counts"`
+
+	// Suspicious asks the page to warn that the request may contain instructions for
+	// the AI.
+	Suspicious bool `json:"suspicious"`
 }
 
 type proposalResponse struct {
@@ -132,7 +136,7 @@ func explainComposeError(c *echo.Context, err error) (status int, message string
 }
 
 func newComposeResponse(llm string, result composer.Result) composeResponse {
-	response := composeResponse{LLM: llm, Question: result.Question, Counts: []countResponse{}}
+	response := composeResponse{LLM: llm, Question: result.Question, Counts: []countResponse{}, Suspicious: result.Suspicious}
 	for _, count := range result.Counts {
 		response.Counts = append(response.Counts, countResponse{
 			Rule:  ruleResponse{count.Rule.Conditions()},

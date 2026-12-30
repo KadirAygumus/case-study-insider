@@ -39,6 +39,8 @@ services:
       LLM_EFFORT: ${LLM_EFFORT:-medium}
       MAX_COUNTS: ${MAX_COUNTS:-5}
       MAX_QUESTIONS: ${MAX_QUESTIONS:-2}
+      SCREEN_ENABLED: ${SCREEN_ENABLED:-true}
+      SCREEN_MODEL: ${SCREEN_MODEL:-claude-haiku-5-5}
     ports:
       - "8080:8080"
     depends_on:

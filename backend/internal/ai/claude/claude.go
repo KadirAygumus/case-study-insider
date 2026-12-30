@@ -169,6 +169,8 @@ func (c *conversation) send(ctx context.Context) (*anthropic.Message, error) {
 				return message, nil
 			}
 		case anthropic.StopReasonSchemaEnforcementFailed:
+		case anthropic.StopReasonRefusal:
+			return nil, fmt.Errorf("%w: Claude stopped with %s", composer.ErrRefused, message.StopReason)
 		default:
 			return nil, fmt.Errorf("Claude stopped early: %s", message.StopReason)
 		}

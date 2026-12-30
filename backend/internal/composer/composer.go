@@ -65,6 +65,9 @@ func (e RequestError) Error() string { return e.reason }
 var (
 	ErrLLM      = errors.New("the LLM failed")
 	ErrNoAnswer = tools.ErrNoAnswer
+
+	// ErrRefused is for an LLM that doesn't want to answer.
+	ErrRefused = errors.New("the LLM refused to answer")
 )
 
 type Composer struct {
@@ -72,10 +75,13 @@ type Composer struct {
 	people audience.Store
 	limits Limits
 	now    func() time.Time
+
+	screener      LLM // nil when the check is off
+	screenTimeout time.Duration
 }
 
 func New(llm LLM, people audience.Store, limits Limits) *Composer {
-	return &Composer{llm: llm, people: people, limits: limits, now: time.Now}
+	return &Composer{llm: llm, people: people, limits: limits, now: time.Now, screenTimeout: screenTimeout}
 }
 
 // LLM is the name of the model that answers.
@@ -104,6 +110,11 @@ func (c *Composer) compose(ctx context.Context, request Request, stream bool, sh
 	if err != nil {
 		return Result{}, err
 	}
+
+	// Leaving early also stops the check.
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	screening := c.startScreening(ctx, text)
 
 	updates := updates{show: show}
 	conversation := c.llm.Start(Task{
@@ -135,6 +146,8 @@ func (c *Composer) compose(ctx context.Context, request Request, stream bool, sh
 				return Result{}, err
 			}
 			if session.Done() {
+				verdict := screening()
+				session.Result.Suspicious, session.Result.ScreenErr = verdict.suspicious, verdict.err
 				return session.Result, nil
 			}
 			if err != nil {

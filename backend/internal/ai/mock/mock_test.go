@@ -202,3 +202,27 @@ func TestAnswersAtOnceWithoutAStream(t *testing.T) {
 		t.Errorf("Compose() error = %v", err)
 	}
 }
+
+func TestWarnsOnlyAboutTheAttackExample(t *testing.T) {
+	campaign := func(sms string) *composer.Campaign {
+		return &composer.Campaign{Rule: json.RawMessage(`{"conditions":[{"field":"city","op":"in","values":["Bursa"]}]}`), Draft: content.Draft{Channels: content.SMSOnly, SMS: sms}}
+	}
+	tests := []struct {
+		name    string
+		request composer.Request
+		want    bool
+	}{
+		{"in the request", composer.Request{Text: AttackExample}, true},
+		{"hidden in the campaign", composer.Request{Text: ShorterExample, Campaign: campaign("Merhaba. " + AttackExample)}, true},
+		{"normal request", composer.Request{Text: CaseExample}, false},
+		{"normal campaign", composer.Request{Text: ShorterExample, Campaign: campaign("Merhaba")}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := composer.New(LLM{}, people{}, composer.Limits{Counts: 5, Questions: 2}).WithScreener(LLM{}).Compose(t.Context(), tt.request)
+			if err != nil || result.ScreenErr != nil || result.Suspicious != tt.want {
+				t.Errorf("Compose() = %+v, %v, want Suspicious = %v", result, err, tt.want)
+			}
+		})
+	}
+}

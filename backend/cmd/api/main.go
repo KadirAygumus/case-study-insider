@@ -62,7 +62,8 @@ func run() error {
 	people := queries.NewAudienceStore(db)
 	llm := chooseLLM(llmSettings)
 	slog.Info("llm chosen", "llm", llm.Name())
-	assistant := composer.New(llm, people, composer.Limits{Counts: llmSettings.MaxCounts, Questions: llmSettings.MaxQuestions})
+	assistant := composer.New(llm, people, composer.Limits{Counts: llmSettings.MaxCounts, Questions: llmSettings.MaxQuestions}).
+		WithScreener(chooseScreener(llmSettings))
 	api := server.New(server.Parts{
 		DB:         sqlDB,
 		People:     people,
@@ -83,4 +84,13 @@ func chooseLLM(settings config.LLM) composer.LLM {
 		return mock.LLM{WordPause: 40 * time.Millisecond}
 	}
 	return claude.New(settings.APIKey, settings.Model, settings.Effort)
+}
+
+// chooseScreener returns nil when the check of the requests is off.
+func chooseScreener(settings config.LLM) composer.LLM {
+	if !settings.ScreenEnabled {
+		return nil
+	}
+	settings.Model, settings.Effort = settings.ScreenModel, config.ScreenEffort
+	return chooseLLM(settings)
 }

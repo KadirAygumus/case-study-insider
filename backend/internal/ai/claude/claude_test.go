@@ -3,6 +3,7 @@ package claude
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -273,6 +274,18 @@ func TestAnswersThatStoppedEarlyAreNotUsed(t *testing.T) {
 					t.Errorf("Next() = %v, %v, want an error with %q", calls, err, reason)
 				}
 			})
+		}
+	})
+}
+
+// The composer treats a refusal differently from an answer that broke off.
+func TestRefusal(t *testing.T) {
+	bothWays(t, func(t *testing.T, start func(*LLM) composer.Conversation) {
+		for reason, want := range map[string]bool{"refusal": true, "max_tokens": false} {
+			llm, _ := fakeClaude(t, answer(reason))
+			if _, err := start(llm).Next(t.Context(), composer.Reply{}); errors.Is(err, composer.ErrRefused) != want {
+				t.Errorf("%s: error = %v, want ErrRefused = %v", reason, err, want)
+			}
 		}
 	})
 }

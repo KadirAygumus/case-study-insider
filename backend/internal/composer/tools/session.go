@@ -25,6 +25,11 @@ type Result struct {
 	Question string
 	Proposal *Proposal
 	Counts   []Count
+
+	// Suspicious means that the request seems to contain instructions for the AI, and
+	// ScreenErr that nobody could check it. The composer sets both.
+	Suspicious bool
+	ScreenErr  error
 }
 
 // Proposal has passed every check. Reach is counted here, not copied from the

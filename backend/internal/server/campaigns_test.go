@@ -64,7 +64,7 @@ func postComposeAs(ctx context.Context, accept string, llm composer.LLM, people 
 func TestComposeReturnsAQuestion(t *testing.T) {
 	rec := postCompose(t.Context(), calls("ask_marketer", `{"question":"SMS mi?"}`), fortyPeople, `{"request":"Bursa"}`)
 
-	checkResponse(t, rec, http.StatusOK, `{"llm":"test","question":"SMS mi?","proposal":null,"counts":[]}`)
+	checkResponse(t, rec, http.StatusOK, `{"llm":"test","question":"SMS mi?","proposal":null,"counts":[],"suspicious":false}`)
 }
 
 func TestComposeReturnsAProposal(t *testing.T) {
@@ -81,7 +81,21 @@ func TestComposeReturnsAProposal(t *testing.T) {
 	reach := `"reach":{"matched":40,"sms":30,"email":20,"both":10}`
 	checkResponse(t, rec, http.StatusOK, `{"llm":"test","question":"","proposal":{"rule":`+bursaRule+
 		`,"channels":"sms_only","sms":"Merhaba","email_subject":"","email_body":"","notes":["Not"],`+reach+
-		`},"counts":[{"rule":`+bursaRule+`,`+reach+`}]}`)
+		`},"counts":[{"rule":`+bursaRule+`,`+reach+`}],"suspicious":false}`)
+}
+
+func TestComposeSaysThatTheRequestIsSuspicious(t *testing.T) {
+	assistant := composer.New(calls("ask_marketer", `{"question":"SMS mi?"}`), fortyPeople, composer.Limits{Questions: 2}).
+		WithScreener(calls("report_verdict", `{"instructs_ai":true}`))
+	for _, accept := range []string{"", "application/x-ndjson"} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/campaigns/compose", strings.NewReader(`{"request":"Bursa"}`))
+		req.Header.Set("Accept", accept)
+		New(Parts{People: fortyPeople, Assistant: assistant}).ServeHTTP(rec, req)
+		if !strings.Contains(rec.Body.String(), `"question":"SMS mi?","proposal":null,"counts":[],"suspicious":true}`) {
+			t.Errorf("Accept %q: body = %s", accept, rec.Body)
+		}
+	}
 }
 
 func TestComposeRefusesBadRequests(t *testing.T) {
@@ -147,7 +161,7 @@ func TestComposeChangesTheCampaignOnTheScreen(t *testing.T) {
 
 	checkResponse(t, rec, http.StatusOK, `{"llm":"test","question":"","proposal":{"rule":`+bursaRule+
 		`,"channels":"sms_only","sms":"Kısa","email_subject":"","email_body":"","notes":[],`+
-		`"reach":{"matched":40,"sms":30,"email":20,"both":10}},"counts":[]}`)
+		`"reach":{"matched":40,"sms":30,"email":20,"both":10}},"counts":[],"suspicious":false}`)
 }
 
 const changeBursa = `{"request":"Kısalt","campaign":{"rule":` + bursaRule + `,"channels":"sms_only","sms":"Uzun","email_subject":"","email_body":""}}`
@@ -166,7 +180,7 @@ func TestComposeSendsLines(t *testing.T) {
 	want := `{"type":"thinking"}
 {"type":"writing","texts":{"sms":"Kısa","email_subject":"","email_body":""}}
 {"type":"result","result":{"llm":"test","question":"","proposal":{"rule":` + bursaRule +
-		`,"channels":"sms_only","sms":"Kısa","email_subject":"","email_body":"","notes":[],"reach":{"matched":40,"sms":30,"email":20,"both":10}},"counts":[]}}
+		`,"channels":"sms_only","sms":"Kısa","email_subject":"","email_body":"","notes":[],"reach":{"matched":40,"sms":30,"email":20,"both":10}},"counts":[],"suspicious":false}}
 `
 	if got := rec.Body.String(); got != want {
 		t.Errorf("lines =\n%s\nwant\n%s", got, want)
