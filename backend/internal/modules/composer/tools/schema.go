@@ -45,6 +45,11 @@ var (
 		"items":       map[string]any{"type": "string"},
 		"description": "What the marketer should know: your assumptions, and any part of the request you couldn't follow. In the marketer's language, each at most 500 characters.",
 	}
+	replySchema = map[string]any{
+		"type": "string",
+		"description": "Your reply in the chat, in the marketer's language: one or two short sentences on what you made or changed, and what stayed the same. " +
+			"Give no number of people, because the page shows it. At most 500 characters.",
+	}
 )
 
 // object requires every property and allows no others.

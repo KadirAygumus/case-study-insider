@@ -39,6 +39,7 @@ type proposalResponse struct {
 	Rule ruleResponse `json:"rule"`
 	content.Draft
 	Notes []string      `json:"notes"`
+	Reply string        `json:"reply"`
 	Reach reachResponse `json:"reach"`
 }
 
@@ -148,6 +149,7 @@ func newComposeResponse(llm string, result composer.Result) composeResponse {
 			Rule:  ruleResponse{proposal.Rule.Conditions()},
 			Draft: proposal.Content.Draft(),
 			Notes: proposal.Notes,
+			Reply: proposal.Reply,
 			Reach: reachResponse(proposal.Reach),
 		}
 	}

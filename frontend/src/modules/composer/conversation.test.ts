@@ -13,7 +13,7 @@ const campaign: Campaign = {
   email_subject: '',
   email_body: '',
 }
-const proposal: Proposal = { ...campaign, notes: ['a note'], reach: { matched: 187, sms: 128, email: 144, both: 103 } }
+const proposal: Proposal = { ...campaign, notes: ['a note'], reply: 'Kampanyan hazır.', reach: { matched: 187, sms: 128, email: 144, both: 103 } }
 
 const asks = (question: string): ComposeAnswer => ({ llm: 'mock', question, proposal: null })
 const proposes = (changes: Partial<Proposal> = {}): ComposeAnswer => ({ llm: 'mock', question: '', proposal: { ...proposal, ...changes } })
@@ -39,7 +39,7 @@ test('a request becomes a proposal', async () => {
   expect(chat.llm.value).toBe('mock')
   expect(chat.messages.value).toEqual([
     { from: 'marketer', text: 'İndirim gönder' },
-    { from: 'assistant', text: 'Your campaign is ready. 187 people match.' },
+    { from: 'assistant', text: 'Kampanyan hazır.' },
   ])
 })
 
@@ -59,14 +59,14 @@ test('answers go along with the request and the questions so far', async () => {
 })
 
 test('the next message changes the campaign on the screen, with the edits of the marketer', async () => {
-  const { screen, compose, chat } = start(asks('Hangi kanal?'), proposes(), proposes())
+  const { screen, compose, chat } = start(asks('Hangi kanal?'), proposes(), proposes({ reply: 'Metinleri kısalttım.' }))
   await chat.send('İndirim gönder')
   await chat.send('SMS')
   screen.campaign = { ...campaign, sms: 'my own words' }
   await chat.send('Daha kısa yap')
 
   expect(compose.mock.lastCall?.[0]).toEqual({ request: 'Daha kısa yap', answers: [], campaign: { ...campaign, sms: 'my own words' } })
-  expect(chat.messages.value.at(-1)?.text).toBe('Your campaign is updated. 187 people match.')
+  expect(chat.messages.value.at(-1)?.text).toBe('Metinleri kısalttım.')
 })
 
 test('an answer about a change also sends the latest edits', async () => {
@@ -190,7 +190,7 @@ test('a new message takes the place of the running one', async () => {
   expect(chat.messages.value.map((m) => [m.text, m.unanswered])).toEqual([
     ['one', 'stopped'],
     ['two', undefined],
-    ['Your campaign is ready. 187 people match.', undefined],
+    ['Kampanyan hazır.', undefined],
   ])
 })
 
@@ -250,7 +250,7 @@ test('a failed message is marked when the marketer writes something else', async
     ['one', 'failed'],
     ['two', 'failed'],
     ['three', undefined],
-    ['Your campaign is ready. 187 people match.', undefined],
+    ['Kampanyan hazır.', undefined],
   ])
 })
 
@@ -261,4 +261,15 @@ test('a message that worked the second time has no mark', async () => {
   await chat.send('SMS')
 
   expect(chat.messages.value.map((m) => m.unanswered)).toEqual([undefined, undefined, undefined, undefined])
+})
+
+test('without a reply from the AI, the page says itself that the campaign is ready', async () => {
+  const { chat } = start(proposes({ reply: ' ' }), proposes({ reply: '' }))
+  await chat.send('one')
+  await chat.send('two')
+
+  expect(chat.messages.value.filter((m) => m.from === 'assistant').map((m) => m.text)).toEqual([
+    'Your campaign is ready. 187 people match.',
+    'Your campaign is updated. 187 people match.',
+  ])
 })

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
@@ -29,6 +30,7 @@ var proposeCampaignTool = Tool{
 		"email_subject": emailSubjectSchema,
 		"email_body":    emailBodySchema,
 		"notes":         notesSchema,
+		"reply":         replySchema,
 	}),
 }
 
@@ -62,6 +64,7 @@ func parseProposal(input json.RawMessage) (Proposal, error) {
 		Rule json.RawMessage `json:"rule"`
 		content.Draft
 		Notes []string `json:"notes"`
+		Reply string   `json:"reply"`
 	}
 	if err := decode(input, &proposed); err != nil {
 		return Proposal{}, err
@@ -72,7 +75,8 @@ func parseProposal(input json.RawMessage) (Proposal, error) {
 		ruleErr = fmt.Errorf("rule: %w", ruleErr)
 	}
 	text, textErr := content.New(proposed.Draft)
-	return Proposal{Rule: rule, Content: text, Notes: proposed.Notes}, errors.Join(ruleErr, textErr, checkNotes(proposed.Notes))
+	return Proposal{Rule: rule, Content: text, Notes: proposed.Notes, Reply: proposed.Reply},
+		errors.Join(ruleErr, textErr, checkNotes(proposed.Notes), checkReply(proposed.Reply))
 }
 
 func checkNotes(notes []string) error {
@@ -83,4 +87,15 @@ func checkNotes(notes []string) error {
 		}
 	}
 	return err
+}
+
+// checkReply allows an empty reply, because a good campaign shouldn't fail over it.
+func checkReply(reply string) error {
+	if strings.TrimSpace(reply) == "" {
+		return nil
+	}
+	if err := content.CheckNote(reply); err != nil {
+		return fmt.Errorf("reply: %w", err)
+	}
+	return nil
 }

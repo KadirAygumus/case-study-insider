@@ -22,7 +22,7 @@ const (
 )
 
 func proposeInput(rule, sms string) string {
-	return fmt.Sprintf(`{"rule": %s, "channels": "sms_only", "sms": %q, "email_subject": "", "email_body": "", "notes": ["Yalnızca SMS seçildi."]}`, rule, sms)
+	return fmt.Sprintf(`{"rule": %s, "channels": "sms_only", "sms": %q, "email_subject": "", "email_body": "", "notes": ["Yalnızca SMS seçildi."], "reply": "Kampanyan hazır."}`, rule, sms)
 }
 
 // script is a model that makes these tool calls, one turn after another, and
@@ -106,7 +106,7 @@ func TestCountThenPropose(t *testing.T) {
 	msg, _ := content.New(content.Draft{Channels: content.SMSOnly, SMS: "Merhaba {{first_name}}"})
 	want := Result{
 		Counts:   []tools.Count{{Rule: rule, Reach: reach}},
-		Proposal: &tools.Proposal{Rule: rule, Content: msg, Reach: reach, Notes: []string{"Yalnızca SMS seçildi."}},
+		Proposal: &tools.Proposal{Rule: rule, Content: msg, Reach: reach, Notes: []string{"Yalnızca SMS seçildi."}, Reply: "Kampanyan hazır."},
 	}
 	if !reflect.DeepEqual(result, want) {
 		t.Errorf("Compose() = %+v, want %+v", result, want)
@@ -319,7 +319,7 @@ func TestFailuresStopTheWork(t *testing.T) {
 }
 
 func rewriteInput(sms, subject string) string {
-	return fmt.Sprintf(`{"sms": %q, "email_subject": %q, "email_body": "", "notes": ["Kısalttım."]}`, sms, subject)
+	return fmt.Sprintf(`{"sms": %q, "email_subject": %q, "email_body": "", "notes": ["Kısalttım."], "reply": "Kitle aynı kaldı."}`, sms, subject)
 }
 
 // onScreen has an SMS that is too long, which is a good reason to ask for a change.
@@ -337,7 +337,7 @@ func TestRewriteChangesOnlyTheTexts(t *testing.T) {
 	}
 	rule, _ := segment.ParseRule([]byte(bursa30))
 	msg, _ := content.New(content.Draft{Channels: content.SMSOnly, SMS: "Kısa"})
-	want := Result{Proposal: &tools.Proposal{Rule: rule, Content: msg, Reach: reach, Notes: []string{"Kısalttım."}}}
+	want := Result{Proposal: &tools.Proposal{Rule: rule, Content: msg, Reach: reach, Notes: []string{"Kısalttım."}, Reply: "Kitle aynı kaldı."}}
 	if !reflect.DeepEqual(result, want) {
 		t.Errorf("Compose() = %+v, want %+v", result, want)
 	}
@@ -508,5 +508,24 @@ func TestOnlyALiveRequestStreams(t *testing.T) {
 	}
 	if _, err := c.ComposeLive(t.Context(), Request{Text: "Bursa"}, func(Update) {}); err != nil || !llm.task.Stream {
 		t.Errorf("ComposeLive(): Stream = %v, error = %v, want a stream", llm.task.Stream, err)
+	}
+}
+
+func TestTooLongReplyGoesBackToTheModel(t *testing.T) {
+	long := strings.Repeat("ş", 501)
+	campaign := &Campaign{Rule: json.RawMessage(bursa30), Draft: content.Draft{Channels: content.SMSOnly, SMS: "Eski"}}
+	for tool, good := range map[string]string{
+		"propose_campaign": proposeInput(bursa30, "Merhaba"),
+		"rewrite_messages": rewriteInput("Merhaba", ""),
+	} {
+		bad := strings.NewReplacer("Kampanyan hazır.", long, "Kitle aynı kaldı.", long).Replace(good)
+		llm := &script{turns: [][]ToolCall{turn(tool, bad), turn(tool, good)}}
+		result, err := compose(t, llm, &counter{}, Request{Text: "Bursa", Campaign: campaign})
+		if err != nil || result.Proposal.Reply == long {
+			t.Fatalf("%s: result = %+v, %v, want the second reply", tool, result, err)
+		}
+		if got := llm.replies[1].Results; len(got) != 1 || !got[0].IsError || !strings.Contains(got[0].Content, "reply: text has 501 characters") {
+			t.Errorf("%s: the model got %+v, want what is wrong with the reply", tool, got)
+		}
 	}
 }

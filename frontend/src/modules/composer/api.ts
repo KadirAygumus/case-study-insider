@@ -11,7 +11,7 @@ export type ComposeRequest = {
   campaign: Campaign | null
 }
 
-export const Proposal = Campaign.extend({ notes: z.array(z.string()), reach: Reach })
+export const Proposal = Campaign.extend({ notes: z.array(z.string()), reply: z.string(), reach: Reach })
 export type Proposal = z.infer<typeof Proposal>
 
 export const ComposeAnswer = z

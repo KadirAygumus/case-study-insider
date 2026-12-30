@@ -200,7 +200,11 @@ func shorten(old content.Draft) ([]composer.ToolCall, error) {
 	if offer := discount.FindString(old.SMS + old.EmailBody); offer != "" {
 		text = "sepetinde " + offer + " indirim var!"
 	}
-	input := map[string]any{"sms": "", "email_subject": "", "email_body": "", "notes": []string{"Metinleri kısalttım."}}
+	input := map[string]any{
+		"sms": "", "email_subject": "", "email_body": "",
+		"notes": []string{"Metinleri kısalttım."},
+		"reply": "Metinleri kısalttım. Kitle ve kanallar aynı kaldı.",
+	}
 	if old.Channels != content.EmailOnly {
 		input["sms"] = "{{first_name}}, " + text
 	}
@@ -253,6 +257,7 @@ func propose(rule map[string]any, draft content.Draft, note string) ([]composer.
 		"email_subject": draft.EmailSubject,
 		"email_body":    draft.EmailBody,
 		"notes":         []string{note},
+		"reply":         "Kampanyan hazır. Metinleri istediğin gibi değiştirebilirsin.",
 	})
 }
 

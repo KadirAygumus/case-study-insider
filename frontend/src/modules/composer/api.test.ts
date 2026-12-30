@@ -11,6 +11,7 @@ const proposal = {
   email_subject: 'Konu',
   email_body: 'Metin',
   notes: [],
+  reply: 'Kampanyan hazır.',
   reach: { matched: 187, sms: 128, email: 144, both: 103 },
 }
 const fits = (answer: unknown) => ComposeAnswer.safeParse(answer).success

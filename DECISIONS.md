@@ -569,3 +569,13 @@ The four modules are in `backend/internal/modules/`. Before, they were directly 
 **Alternatives:** leaving them there and only explaining the groups in `AGENTS.md`, or a folder for every group. The first keeps the problem. The second makes every path longer, and folders such as `ai` and `db` already say what they are.
 
 **What we give up:** import paths are a little longer, and many files changed at once, although only in their import lines.
+
+## 37. Claude writes the reply in the chat
+
+When a campaign is ready or changed, Claude writes one or two sentences in the marketer's language about what it did. Before, the page showed its own English sentence. It looked wrong in a Turkish chat, and after a change it looked like the same answer again, because it only said that the campaign was updated.
+
+Claude gives the reply together with the campaign, in the same tool call, so it needs no extra request. We ask it to leave out the number of people, because the page shows the number that our own code counted. When the reply is empty, the page shows its old sentence, so a good campaign isn't lost over it.
+
+**Alternative:** translating our sentence on the page. That needs a translation for every language, and still doesn't say what changed.
+
+**What we give up:** nothing checks that the reply is true, only its length. The campaign next to it is what counts.

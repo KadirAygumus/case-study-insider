@@ -86,5 +86,6 @@ func (a Answer) write(b *strings.Builder) {
 		for _, note := range proposal.Notes {
 			field("note", note)
 		}
+		field("reply", proposal.Reply)
 	}
 }

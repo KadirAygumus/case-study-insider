@@ -20,6 +20,7 @@ var rewriteMessagesTool = Tool{
 		"email_subject": emailSubjectSchema,
 		"email_body":    emailBodySchema,
 		"notes":         notesSchema,
+		"reply":         replySchema,
 	}),
 }
 
@@ -37,6 +38,7 @@ func parseRewrite(input json.RawMessage, campaign Campaign) (Proposal, error) {
 		EmailSubject string   `json:"email_subject"`
 		EmailBody    string   `json:"email_body"`
 		Notes        []string `json:"notes"`
+		Reply        string   `json:"reply"`
 	}
 	if err := decode(input, &rewritten); err != nil {
 		return Proposal{}, err
@@ -47,5 +49,6 @@ func parseRewrite(input json.RawMessage, campaign Campaign) (Proposal, error) {
 		EmailSubject: rewritten.EmailSubject,
 		EmailBody:    rewritten.EmailBody,
 	})
-	return Proposal{Rule: campaign.Rule, Content: text, Notes: rewritten.Notes}, errors.Join(err, checkNotes(rewritten.Notes))
+	return Proposal{Rule: campaign.Rule, Content: text, Notes: rewritten.Notes, Reply: rewritten.Reply},
+		errors.Join(err, checkNotes(rewritten.Notes), checkReply(rewritten.Reply))
 }

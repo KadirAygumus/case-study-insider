@@ -86,7 +86,7 @@ export function useConversation(screen: Screen, compose: Compose = composeWithAp
       if (answer.proposal) {
         open = null
         screen.onProposal(answer.proposal)
-        messages.value.push({ from: 'assistant', text: summarize(answer.proposal, campaign !== null) })
+        messages.value.push({ from: 'assistant', text: answer.proposal.reply.trim() || summarize(answer.proposal, campaign !== null) })
       } else {
         open = { words, question: answer.question }
         messages.value.push({ from: 'assistant', text: answer.question })
@@ -110,6 +110,7 @@ export function useConversation(screen: Screen, compose: Compose = composeWithAp
   return { messages, llm, update, busy, problem, send, stop, retry, startOver }
 }
 
+/** Only for when the AI wrote no reply. */
 function summarize({ reach: { matched } }: Proposal, changed: boolean): string {
   const ready = changed ? 'Your campaign is updated' : 'Your campaign is ready'
   if (matched === 0) return `${ready}, but nobody matches.`

@@ -226,3 +226,20 @@ func TestWarnsOnlyAboutTheAttackExample(t *testing.T) {
 		})
 	}
 }
+
+func TestRepliesInTheChat(t *testing.T) {
+	first := compose(t, people{}, CaseExample, "SMS")
+	draft := first.Proposal.Content.Draft()
+	rule, err := json.Marshal(map[string]any{"conditions": first.Proposal.Rule.Conditions()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := composer.New(LLM{}, people{}, composer.Limits{}).Compose(t.Context(),
+		composer.Request{Text: ShorterExample, Campaign: &composer.Campaign{Rule: rule, Draft: draft}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, b := first.Proposal.Reply, second.Proposal.Reply; a == "" || b == "" || a == b {
+		t.Errorf("replies = %q and %q, want a different one for a change", a, b)
+	}
+}

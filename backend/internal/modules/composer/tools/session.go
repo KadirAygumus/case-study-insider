@@ -39,6 +39,9 @@ type Proposal struct {
 	Content content.Content
 	Reach   audience.Reach
 	Notes   []string
+
+	// Reply is what the chat shows. It can be empty.
+	Reply string
 }
 
 type Count struct {

@@ -72,7 +72,7 @@ func TestComposeReturnsAProposal(t *testing.T) {
 		return []composer.ToolCall{
 			{ID: "1", Name: "count_people", Input: json.RawMessage(bursaRule)},
 			{ID: "2", Name: "propose_campaign", Input: json.RawMessage(`{"rule":` + bursaRule +
-				`,"channels":"sms_only","sms":"Merhaba","email_subject":"","email_body":"","notes":["Not"]}`)},
+				`,"channels":"sms_only","sms":"Merhaba","email_subject":"","email_body":"","notes":["Not"],"reply":"Hazır."}`)},
 		}, nil
 	})
 	rec := postCompose(t.Context(), llm, fortyPeople,
@@ -80,7 +80,7 @@ func TestComposeReturnsAProposal(t *testing.T) {
 
 	reach := `"reach":{"matched":40,"sms":30,"email":20,"both":10}`
 	checkResponse(t, rec, http.StatusOK, `{"llm":"test","question":"","proposal":{"rule":`+bursaRule+
-		`,"channels":"sms_only","sms":"Merhaba","email_subject":"","email_body":"","notes":["Not"],`+reach+
+		`,"channels":"sms_only","sms":"Merhaba","email_subject":"","email_body":"","notes":["Not"],"reply":"Hazır.",`+reach+
 		`},"counts":[{"rule":`+bursaRule+`,`+reach+`}],"suspicious":false}`)
 }
 
@@ -160,7 +160,7 @@ func TestComposeChangesTheCampaignOnTheScreen(t *testing.T) {
 		`{"request":"Kısalt","campaign":{"rule":`+bursaRule+`,"channels":"sms_only","sms":"Uzun bir metin","email_subject":"","email_body":""}}`)
 
 	checkResponse(t, rec, http.StatusOK, `{"llm":"test","question":"","proposal":{"rule":`+bursaRule+
-		`,"channels":"sms_only","sms":"Kısa","email_subject":"","email_body":"","notes":[],`+
+		`,"channels":"sms_only","sms":"Kısa","email_subject":"","email_body":"","notes":[],"reply":"",`+
 		`"reach":{"matched":40,"sms":30,"email":20,"both":10}},"counts":[],"suspicious":false}`)
 }
 
@@ -180,7 +180,7 @@ func TestComposeSendsLines(t *testing.T) {
 	want := `{"type":"thinking"}
 {"type":"writing","texts":{"sms":"Kısa","email_subject":"","email_body":""}}
 {"type":"result","result":{"llm":"test","question":"","proposal":{"rule":` + bursaRule +
-		`,"channels":"sms_only","sms":"Kısa","email_subject":"","email_body":"","notes":[],"reach":{"matched":40,"sms":30,"email":20,"both":10}},"counts":[],"suspicious":false}}
+		`,"channels":"sms_only","sms":"Kısa","email_subject":"","email_body":"","notes":[],"reply":"","reach":{"matched":40,"sms":30,"email":20,"both":10}},"counts":[],"suspicious":false}}
 `
 	if got := rec.Body.String(); got != want {
 		t.Errorf("lines =\n%s\nwant\n%s", got, want)
