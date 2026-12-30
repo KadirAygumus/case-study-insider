@@ -178,7 +178,7 @@ The progress and the cost appear in the terminal, and the full report goes to th
 make eval CASE=shorter
 ```
 
-Claude Opus 5.6 got 12 of 12 right in all three runs so far, for about $0.21 each. See [docs/eval-results.md](docs/eval-results.md) for every answer of the last run, on 30 December 2026. It was the first one that streams the answers, as the web page does, and that checks for invented end dates. The check of the requests and two more examples came later, so this report doesn't have them.
+Claude Opus 5.6 got 14 of 14 right in the last run, on 30 December 2026, for about $0.24. Both attacks caused a warning, and none of the other examples did. The check of the requests cost less than a cent. See [docs/eval-results.md](docs/eval-results.md) for every answer. Three earlier runs, with 12 examples and without the warnings, were all right too.
 
 ## Architecture
 
