@@ -1,3 +1,5 @@
+import './api/zod'
+
 import { createApp } from 'vue'
 
 import App from './App.vue'

@@ -2,6 +2,8 @@
 package server
 
 import (
+	"net/http"
+
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 
@@ -25,6 +27,7 @@ func New(p Parts) *echo.Echo {
 	e := echo.New()
 	e.Use(middleware.RequestLogger())
 	e.Use(middleware.Recover())
+	e.Use(refuseOtherWebsites)
 
 	e.GET("/health", health.Handler(p.DB))
 	e.GET("/metrics", showMetrics(p.Deliveries))
@@ -36,4 +39,17 @@ func New(p Parts) *echo.Echo {
 	e.POST("/campaigns/:id/approve", approveCampaign(p.Campaigns))
 	e.GET("/campaigns/:id/delivery", showProgress(p.Campaigns, p.Deliveries))
 	return e
+}
+
+// refuseOtherWebsites stops a page in another tab from changing or approving a
+// campaign with the marketer's browser. Reading stays possible, because the browser
+// doesn't show the answer to the other page. Programs such as curl aren't affected.
+func refuseOtherWebsites(next echo.HandlerFunc) echo.HandlerFunc {
+	protection := http.NewCrossOriginProtection()
+	return func(c *echo.Context) error {
+		if err := protection.Check(c.Request()); err != nil {
+			return sendError(c, http.StatusForbidden, "this request came from another website")
+		}
+		return next(c)
+	}
 }

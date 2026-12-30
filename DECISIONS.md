@@ -520,3 +520,15 @@ When a new draft was saved but the answer got lost, saving again made a second d
 **When the connection drops during a save,** the page says that it doesn't know whether it worked, and that saving again is safe.
 
 **What we give up:** the key is only in the open page. After a reload, the marketer writes a new campaign, and a draft whose answer got lost stays in the database unused.
+
+## 34. Requests from other websites
+
+The app has no login. Without a check, any website that the marketer opens in another tab could approve a campaign with their browser.
+
+**The API refuses every change that comes from another website.** Browsers say where a request comes from, and Go's standard library has a check for it. Reading stays allowed, because the browser hides the answer from the other website. Programs such as `curl` still work.
+
+**No other website can show our page in a frame,** where it could trick someone into clicking "Approve". The page also only loads its own files. Zod usually creates code while the page runs, so that is turned off.
+
+**Alternative:** a secret token in every request, which also works in very old browsers. But the page and the API would both need code for it.
+
+**What we give up:** this doesn't replace a login. Anyone who can reach the API directly can still use it.
