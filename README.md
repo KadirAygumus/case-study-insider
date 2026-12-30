@@ -142,7 +142,7 @@ To test without spending credit, set `AI_ENABLED=false` in `.env` and run `docke
 
 To change the model, edit the `LLM_MODEL` line and start again. `.env.example` explains the other settings.
 
-A second, small model reads each request at the same time, and `suspicious` in the answer is `true` when the request seems to contain instructions for the AI. It never blocks anything. `SCREEN_ENABLED=false` turns it off.
+A second, small model reads each request at the same time, and `suspicious` in the answer is `true` when the request seems to contain instructions for the AI. It never blocks anything. The web page shows a warning below the answer. `SCREEN_ENABLED=false` turns it off.
 
 Claude gets the marketer's request, their answers and the number of people who match. It never gets names, emails or phone numbers. Anthropic keeps the requests to Claude Opus 5.6 for 30 days.
 

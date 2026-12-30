@@ -15,7 +15,7 @@ import (
 
 const (
 	chatID       = "0123456789abcdef0123456789abcdef"
-	chatMessages = `"messages":[{"from":"marketer","text":"İndirim","unanswered":"stopped"},{"from":"assistant","text":"Hangi kanal?","question":true}]`
+	chatMessages = `"messages":[{"from":"marketer","text":"İndirim","unanswered":"stopped"},{"from":"assistant","text":"Hangi kanal?","question":true,"suspicious":true}]`
 )
 
 type fakeChats struct {

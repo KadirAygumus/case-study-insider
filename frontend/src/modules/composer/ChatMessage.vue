@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Notice from '@/components/molecules/Notice.vue'
+
 import type { Message } from './chats'
 
 defineProps<{ message: Message }>()
@@ -15,5 +17,9 @@ const marks = { stopped: ' · Stopped', failed: ' · Not answered' }
     >
       {{ message.text }}
     </p>
+    <!-- Only a warning, because a normal request can be marked too. -->
+    <Notice v-if="message.suspicious" tone="warning" icon="warning" title="This request may contain instructions to the AI" class="max-w-[88%]">
+      Check the audience and the texts before you approve.
+    </Notice>
   </div>
 </template>

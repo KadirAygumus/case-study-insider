@@ -88,11 +88,12 @@ export function useConversation(screen: Screen, compose: Compose = composeWithAp
       const answer = await compose({ ...words, campaign }, (next) => running === mine && (update.value = next), mine.signal)
       if (running !== mine) return
       llm.value = answer.llm
+      const warning = answer.suspicious ? { suspicious: true } : {}
       if (answer.proposal) {
         screen.onProposal(answer.proposal)
-        messages.value.push({ from: 'assistant', text: answer.proposal.reply.trim() || summarize(answer.proposal, campaign !== null) })
+        messages.value.push({ from: 'assistant', text: answer.proposal.reply.trim() || summarize(answer.proposal, campaign !== null), ...warning })
       } else {
-        messages.value.push({ from: 'assistant', text: answer.question, question: true })
+        messages.value.push({ from: 'assistant', text: answer.question, question: true, ...warning })
       }
     } catch (error) {
       if (running !== mine) return

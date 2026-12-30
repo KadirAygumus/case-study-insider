@@ -33,7 +33,7 @@ func TestChatGrowsAndKeepsItsCampaign(t *testing.T) {
 		t.Fatalf("Get() = %+v, %v", started, err)
 	}
 
-	all := []chat.Message{firstMessage, {From: chat.Assistant, Text: "Hangi kanal?", Question: true}, {From: chat.Marketer, Text: "SMS", Unanswered: chat.Failed}}
+	all := []chat.Message{firstMessage, {From: chat.Assistant, Text: "Hangi kanal?", Question: true, Suspicious: true}, {From: chat.Marketer, Text: "SMS", Unanswered: chat.Failed}}
 	saveChat(t, store, chat.Chat{ID: id, CampaignID: &campaign.ID, Messages: all[:2]})
 	// A late save that doesn't know about the campaign yet.
 	saveChat(t, store, chat.Chat{ID: id, Messages: all})

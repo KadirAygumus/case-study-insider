@@ -7,6 +7,8 @@ export const Message = z.object({
   text: z.string(),
   /** The AI waits for an answer to this message. */
   question: z.boolean().optional(),
+  /** The request before this answer may contain instructions to the AI. */
+  suspicious: z.boolean().optional(),
   /** The AI doesn't know about an unanswered message later. */
   unanswered: z.enum(['stopped', 'failed']).optional(),
 })

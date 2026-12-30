@@ -15,7 +15,13 @@ export const Proposal = Campaign.extend({ notes: z.array(z.string()), reply: z.s
 export type Proposal = z.infer<typeof Proposal>
 
 export const ComposeAnswer = z
-  .object({ llm: z.string(), question: z.string(), proposal: Proposal.nullable() })
+  .object({
+    llm: z.string(),
+    question: z.string(),
+    proposal: Proposal.nullable(),
+    /** A second model thinks that the request contains instructions to the AI. It can be wrong. */
+    suspicious: z.boolean(),
+  })
   .refine((answer) => answer.question || answer.proposal, 'has neither a question nor a proposal')
 export type ComposeAnswer = z.infer<typeof ComposeAnswer>
 

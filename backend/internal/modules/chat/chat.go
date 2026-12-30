@@ -24,6 +24,8 @@ type Message struct {
 	Text string `json:"text"`
 	// Question means that the AI waits for an answer to this message.
 	Question bool `json:"question,omitempty"`
+	// Suspicious means that the request before this answer may contain instructions to the AI.
+	Suspicious bool `json:"suspicious,omitempty"`
 	// Unanswered says why the AI never answered this message.
 	Unanswered Reason `json:"unanswered,omitempty"`
 }

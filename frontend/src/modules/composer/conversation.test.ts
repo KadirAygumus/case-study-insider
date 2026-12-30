@@ -16,8 +16,8 @@ const campaign: Campaign = {
 }
 const proposal: Proposal = { ...campaign, notes: ['a note'], reply: 'Kampanyan hazır.', reach: { matched: 187, sms: 128, email: 144, both: 103 } }
 
-const asks = (question: string): ComposeAnswer => ({ llm: 'mock', question, proposal: null })
-const proposes = (changes: Partial<Proposal> = {}): ComposeAnswer => ({ llm: 'mock', question: '', proposal: { ...proposal, ...changes } })
+const asks = (question: string): ComposeAnswer => ({ llm: 'mock', question, proposal: null, suspicious: false })
+const proposes = (changes: Partial<Proposal> = {}): ComposeAnswer => ({ llm: 'mock', question: '', proposal: { ...proposal, ...changes }, suspicious: false })
 
 /** Answers in this order. An error is thrown instead. A proposal becomes the campaign on the screen. */
 function start(...answers: (ComposeAnswer | Error)[]) {
@@ -303,4 +303,11 @@ test('a message whose answer never came is marked when the chat is opened again'
   await chat.send('E-posta')
 
   expect(compose.mock.lastCall?.[0]).toEqual({ request: 'one', answers: [{ question: 'Hangi kanal?', answer: 'E-posta' }], campaign: null })
+})
+
+test('marks the answer to a suspicious request, and only that one', async () => {
+  const { chat } = start({ ...asks('Hangi kanal?'), suspicious: true }, { ...proposes(), suspicious: true }, proposes())
+  for (const text of ['one', 'two', 'three']) await chat.send(text)
+
+  expect(chat.messages.value.map((m) => m.suspicious)).toEqual([undefined, true, undefined, true, undefined, undefined])
 })

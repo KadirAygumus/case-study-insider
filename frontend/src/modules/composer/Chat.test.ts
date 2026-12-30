@@ -37,3 +37,9 @@ test('the chat of an approved campaign can only be read', async () => {
   expect(await render({ closed: true, hasCampaign: true, messages: [] })).toContain('no saved chat')
   expect(await render({})).toContain('<form')
 })
+
+test('warns below the answer to a suspicious request', async () => {
+  const answer = { from: 'assistant', text: 'Kampanyan hazır.' }
+  expect(await render({ messages: [{ ...answer, suspicious: true }] })).toContain('may contain instructions to the AI')
+  expect(await render({ messages: [answer] })).not.toContain('may contain instructions')
+})

@@ -659,3 +659,11 @@ It now also shows the audience rule, the chosen channels, the length of each tex
 **What differs from the design:** the window has no campaign name, because campaigns have none. The email subject has a character count too, because it has a limit like the SMS.
 
 **Alternative:** leaving the rule and the counts on the page behind the window, where they can't be seen well while deciding.
+
+## 45. A warning below the answer to a suspicious request
+
+When the second model from decision 35 thinks that a request contains instructions to the AI, the chat shows a yellow warning below that answer. It asks the marketer to check the audience and the texts before approving. Before, only the API answer had this, so nobody saw it.
+
+**It stays only a warning,** because the check can mark an honest request too. It is saved with the chat, so it is still there when the campaign is opened again.
+
+**Alternatives:** also showing it in the confirmation window. But it belongs to one request, and a later change may have fixed the campaign. Or blocking the approval, which a false alarm would turn into a dead end.
