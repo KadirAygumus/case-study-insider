@@ -11,8 +11,10 @@ import { useReach } from '@/modules/audience/reach'
 import { addressWith, idFrom } from '@/modules/campaign/address'
 import ApproveDialog from '@/modules/campaign/ApproveDialog.vue'
 import AssistantNotes from '@/modules/campaign/AssistantNotes.vue'
+import CampaignList from '@/modules/campaign/CampaignList.vue'
 import ChannelSelect from '@/modules/campaign/ChannelSelect.vue'
 import { useEditor } from '@/modules/campaign/editor'
+import { useCampaigns } from '@/modules/campaign/list'
 import MessageCard from '@/modules/campaign/MessageCard.vue'
 import { isOutdated } from '@/modules/campaign/problems'
 import SaveBar from '@/modules/campaign/SaveBar.vue'
@@ -34,6 +36,7 @@ const { messages, llm, update, busy: composing, problem, ...chat } = useConversa
   },
 })
 
+const { campaigns, failed: listFailed, load: loadList } = useCampaigns()
 const { progress, lost: progressLost, ...delivery } = useProgress()
 
 const title = computed(() => (id.value ? `Campaign ${id.value}` : 'New campaign'))
@@ -68,11 +71,12 @@ function startOver() {
   editor.startOver()
   showReach(null)
   notes.value = []
+  void loadList()
 }
 
 onMounted(() => {
   const id = idFrom(location.href)
-  if (id) void open(id)
+  void (id ? open(id) : loadList())
 })
 // Right after the approval, and when an approved campaign is opened again.
 watch(
@@ -143,6 +147,10 @@ watch(id, (id) => history.replaceState(null, '', addressWith(location.href, id))
         </template>
         <div v-else-if="growing" class="flex-1 overflow-y-auto p-6">
           <WritingCard :texts="growing" class="mx-auto max-w-4xl" />
+        </div>
+        <!-- Only before the chat starts, because opening a campaign ends the chat. -->
+        <div v-else-if="!messages.length && !saving && !saveProblem && (campaigns.length || listFailed)" class="flex-1 overflow-y-auto p-6">
+          <CampaignList :campaigns="campaigns" :failed="listFailed" class="mx-auto max-w-4xl" @load-again="loadList" />
         </div>
         <div v-else class="grid flex-1 place-items-center p-6 text-on-surface-soft">
           <Notice v-if="saveProblem" tone="error" icon="offline" :title="saveProblem.message">

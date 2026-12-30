@@ -218,3 +218,24 @@ func TestSavesAtTheSameTimeMakeOneDraft(t *testing.T) {
 		}
 	}
 }
+
+func TestLatestCampaignsComeFirst(t *testing.T) {
+	db := testdb.New(t)
+	store := NewCampaignStore(db)
+	if none, err := store.Latest(t.Context(), 2); err != nil || len(none) != 0 {
+		t.Fatalf("Latest() without campaigns = %+v, %v", none, err)
+	}
+	create(t, store)
+	second, third := create(t, store), create(t, store)
+	if err := db.Exec("UPDATE campaigns SET approved_at = now() WHERE id = ?", second.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := store.Latest(t.Context(), 2)
+	if err != nil || len(got) != 2 || got[0].ID != third.ID || got[1].ID != second.ID {
+		t.Fatalf("Latest() = %+v, %v, want campaigns %d and %d", got, err, third.ID, second.ID)
+	}
+	if got[0].ApprovedAt != nil || got[1].ApprovedAt == nil || got[0].Content.Draft() != emailDraft {
+		t.Errorf("Latest() = %+v, want a complete draft and an approved campaign", got)
+	}
+}

@@ -14,3 +14,6 @@ export function addressWith(address: string, id: number | null): string {
   else url.searchParams.set(name, String(id))
   return url.href
 }
+
+/** Opens the page again with this campaign. */
+export const linkTo = (id: number) => `?${name}=${id}`

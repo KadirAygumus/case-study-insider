@@ -579,3 +579,13 @@ Claude gives the reply together with the campaign, in the same tool call, so it 
 **Alternative:** translating our sentence on the page. That needs a translation for every language, and still doesn't say what changed.
 
 **What we give up:** nothing checks that the reply is true, only its length. The campaign next to it is what counts.
+
+## 38. A list of the saved campaigns
+
+The start page lists the 20 newest campaigns with their number, state, date and the start of their text. Decision 27 left the list out, because the case doesn't ask for it. Trying the app showed the problem: after "Start over", a saved campaign could only be found by its address, so it seemed lost.
+
+**It is part of the start page and not a page of its own,** so we still need no router. A campaign opens with a normal link to its address. The list is only there before a chat starts, because opening a campaign ends the chat.
+
+**Alternatives:** a separate page with search and filters, which is more than a demo needs. Or remembering the campaigns in the browser, but then another browser wouldn't show them.
+
+**What we give up:** there are no names, no search and no way to delete a campaign. The conversation isn't saved, so an old campaign opens without it.

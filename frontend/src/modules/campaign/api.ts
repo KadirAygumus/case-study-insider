@@ -11,6 +11,13 @@ export const SavedCampaign = Campaign.extend({
 })
 export type SavedCampaign = z.infer<typeof SavedCampaign>
 
+export const ListedCampaign = SavedCampaign.extend({ created_at: z.iso.datetime({ offset: true }) })
+export type ListedCampaign = z.infer<typeof ListedCampaign>
+const CampaignList = z.object({ campaigns: z.array(ListedCampaign) })
+
+/** The newest campaigns first. */
+export const loadCampaigns = async () => (await get('/campaigns', CampaignList)).campaigns
+
 export type CampaignApi = {
   /**
    * Repeating it with the same key makes no second draft. The answer is then what was

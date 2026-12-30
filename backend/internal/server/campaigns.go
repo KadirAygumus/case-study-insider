@@ -16,6 +16,9 @@ import (
 // maxKeyLength is far more than a random key needs.
 const maxKeyLength = 100
 
+// listedCampaigns is how many campaigns the start page shows.
+const listedCampaigns = 20
+
 type draftRequest struct {
 	Rule json.RawMessage `json:"rule"`
 	content.Draft
@@ -35,6 +38,10 @@ type campaignResponse struct {
 	content.Draft
 	CreatedAt  time.Time  `json:"created_at"`
 	ApprovedAt *time.Time `json:"approved_at"`
+}
+
+type campaignsResponse struct {
+	Campaigns []campaignResponse `json:"campaigns"`
 }
 
 // createCampaign can be repeated safely with the same Idempotency-Key. The answer is
@@ -97,6 +104,20 @@ func getCampaign(store campaign.Store) echo.HandlerFunc {
 			return sendCampaignError(c, err)
 		}
 		return c.JSON(http.StatusOK, newCampaignResponse(saved))
+	}
+}
+
+func listCampaigns(store campaign.Store) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		latest, err := store.Latest(c.Request().Context(), listedCampaigns)
+		if err != nil {
+			return sendCampaignError(c, err)
+		}
+		response := campaignsResponse{Campaigns: []campaignResponse{}}
+		for _, saved := range latest {
+			response.Campaigns = append(response.Campaigns, newCampaignResponse(saved))
+		}
+		return c.JSON(http.StatusOK, response)
 	}
 }
 

@@ -109,6 +109,22 @@ func (s *CampaignStore) Get(ctx context.Context, id int64) (campaign.Campaign, e
 	return newCampaign(row)
 }
 
+func (s *CampaignStore) Latest(ctx context.Context, limit int) ([]campaign.Campaign, error) {
+	var rows []models.Campaign
+	if err := s.db.WithContext(ctx).Order("id DESC").Limit(limit).Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("read the latest campaigns: %w", err)
+	}
+	campaigns := make([]campaign.Campaign, 0, len(rows))
+	for _, row := range rows {
+		saved, err := newCampaign(row)
+		if err != nil {
+			return nil, err
+		}
+		campaigns = append(campaigns, saved)
+	}
+	return campaigns, nil
+}
+
 // newCampaign checks a saved campaign again, because the types of the guardrails
 // can't be made in any other way.
 func newCampaign(row models.Campaign) (campaign.Campaign, error) {

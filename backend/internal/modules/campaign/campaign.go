@@ -44,6 +44,8 @@ type Store interface {
 	// ErrNotFound, ErrChanged or ErrApproved otherwise.
 	Update(ctx context.Context, id int64, version int, d Details) (Campaign, error)
 	Get(ctx context.Context, id int64) (Campaign, error)
+	// Latest returns the newest campaigns first, at most limit.
+	Latest(ctx context.Context, limit int) ([]Campaign, error)
 	// Approve puts the campaign's messages in the queue. Everything is saved together
 	// or not at all. Approving the same version again changes nothing and returns the
 	// approved campaign. It can return ErrNotFound, ErrChanged or ErrNobody.

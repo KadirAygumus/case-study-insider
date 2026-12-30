@@ -24,6 +24,7 @@ var draftForTest = content.Draft{Channels: content.SMSOnly, SMS: "Merhaba"}
 // fakeCampaigns returns what it was given, as campaign 12 with version 3.
 type fakeCampaigns struct {
 	err      error
+	none     bool
 	approved *time.Time
 	calls    []string
 	details  campaign.Details
@@ -48,6 +49,14 @@ func (f *fakeCampaigns) Update(_ context.Context, id int64, version int, d campa
 
 func (f *fakeCampaigns) Get(_ context.Context, id int64) (campaign.Campaign, error) {
 	return f.answer(fmt.Sprintf("get %d", id), f.details)
+}
+
+func (f *fakeCampaigns) Latest(_ context.Context, limit int) ([]campaign.Campaign, error) {
+	saved, err := f.answer(fmt.Sprintf("latest %d", limit), f.details)
+	if err != nil || f.none {
+		return nil, err
+	}
+	return []campaign.Campaign{saved}, nil
 }
 
 func (f *fakeCampaigns) Approve(_ context.Context, id int64, version int) (campaign.Campaign, error) {
@@ -167,4 +176,16 @@ func TestSavePassesOnItsKey(t *testing.T) {
 			t.Errorf("%d characters: status %d, calls %q, want %d and %q", len(tt.key), rec.Code, got, tt.status, tt.calls)
 		}
 	}
+}
+
+func TestCampaignsAreListed(t *testing.T) {
+	store := &fakeCampaigns{details: checkedDetails(t)}
+	checkResponse(t, send(store, http.MethodGet, "/campaigns", ""), http.StatusOK, `{"campaigns":[`+savedDraft+`]}`)
+	if got := strings.Join(store.calls, ", "); got != "latest 20" {
+		t.Errorf("calls = %s", got)
+	}
+
+	checkResponse(t, send(&fakeCampaigns{none: true}, http.MethodGet, "/campaigns", ""), http.StatusOK, `{"campaigns":[]}`)
+	checkResponse(t, send(&fakeCampaigns{err: errors.New("password=x")}, http.MethodGet, "/campaigns", ""),
+		http.StatusInternalServerError, `{"error":"could not save or read the campaign"}`)
 }

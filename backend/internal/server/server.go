@@ -34,6 +34,7 @@ func New(p Parts) *echo.Echo {
 	e.POST("/segments/preview", previewSegment(p.People))
 	e.POST("/campaigns/compose", composeCampaign(p.Assistant))
 	e.POST("/campaigns", createCampaign(p.Campaigns))
+	e.GET("/campaigns", listCampaigns(p.Campaigns))
 	e.GET("/campaigns/:id", getCampaign(p.Campaigns))
 	e.PUT("/campaigns/:id", updateCampaign(p.Campaigns))
 	e.POST("/campaigns/:id/approve", approveCampaign(p.Campaigns))
