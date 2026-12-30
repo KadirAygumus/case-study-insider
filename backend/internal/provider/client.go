@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/delivery"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/delivery"
 )
 
 const (

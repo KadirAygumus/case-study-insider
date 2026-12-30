@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/composer/tools"
 )
 
 // A marketer waits for the campaign, not for this check.

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/composer/tools"
 )
 
 // LLM is what this module needs from a language model, whichever one it is.

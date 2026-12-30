@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/audience"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/composer"
 )
 
 const bursaRule = `{"conditions":[{"field":"city","op":"in","values":["Bursa"],"days":0}]}`

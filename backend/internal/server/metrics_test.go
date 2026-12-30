@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/delivery"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/delivery"
 )
 
 type overviewFunc func(ctx context.Context) ([]delivery.ChannelOverview, error)

@@ -15,8 +15,8 @@ import (
 	"github.com/KadirAygumus/case-study-insider/backend/internal/config"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/queries"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/delivery"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/health"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/delivery"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/provider"
 )
 

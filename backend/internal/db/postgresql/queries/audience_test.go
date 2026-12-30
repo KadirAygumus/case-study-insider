@@ -9,9 +9,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/testdb"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/audience"
 )
 
 // The example from the case brief: people in İstanbul who added something to

@@ -7,11 +7,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/campaign"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/models"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/testdb"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/delivery"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/campaign"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/delivery"
 )
 
 var smsFirst = content.Draft{Channels: content.SMSFirst, SMS: "Merhaba {{first_name}}", EmailSubject: "Konu", EmailBody: "Selam {{first_name}}"}

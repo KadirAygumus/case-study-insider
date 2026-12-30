@@ -5,8 +5,8 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/audience"
 )
 
 // A rule that lists all 81 cities takes about 1 KB.

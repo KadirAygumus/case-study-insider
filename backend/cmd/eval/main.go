@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/ai/claude"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/config"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/evals"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/composer"
 )
 
 // prices are in dollars for a million tokens, from

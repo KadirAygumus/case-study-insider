@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/audience"
 )
 
 // 10:00 in Türkiye.

@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/composer"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/composer/tools"
 )
 
 const bursa = `{"conditions": [{"field": "city", "op": "in", "values": ["Bursa", "İzmir"]}, {"field": "cart_add", "op": "within_days", "days": 30}]}`

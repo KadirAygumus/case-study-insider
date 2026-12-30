@@ -9,8 +9,8 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/campaign"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/campaign"
 )
 
 // maxKeyLength is far more than a random key needs.

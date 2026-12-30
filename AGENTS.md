@@ -18,7 +18,17 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 ## Architecture
 
-The backend is a modular monolith with four modules under `backend/internal/`: `audience`, `composer`, `campaign` and `delivery`. All four exist. `campaign` saves, edits and approves campaigns, and `delivery` writes each person's messages and sends them from the queue. Modules contain only business rules. Each replaceable technology has its own folder next to them, grouped by purpose:
+The backend is a modular monolith. `backend/internal/` has these groups of folders:
+
+| Group | Folders |
+| --- | --- |
+| Our business | `modules/` with `audience`, `composer`, `campaign` and `delivery` |
+| Checks | `guardrails` |
+| Replaceable technology | `ai`, `db`, `provider` |
+| Requests and settings | `server`, `config`, `health` |
+| Only for tests and the demo | `evals`, `fakeusers`, `mockprovider` |
+
+`composer` prepares a campaign with the LLM and saves nothing. `campaign` saves, edits and approves campaigns, and `delivery` writes each person's messages and sends them from the queue. Modules contain only business rules. Each replaceable technology has its own folder next to `modules/`, grouped by purpose:
 
 - `db/postgresql`: the PostgreSQL connection, with `migrations/`, `models/` (one file for each table) and `queries/` (one file for each module). `providerstore/` belongs to the mock provider only. `testdb/` creates temporary databases for the tests.
 - `ai/claude` and `ai/mock`: the LLM clients. `cmd/api` picks one.

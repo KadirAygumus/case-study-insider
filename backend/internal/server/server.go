@@ -7,11 +7,11 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/campaign"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/delivery"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/health"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/audience"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/campaign"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/composer"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/delivery"
 )
 
 // Parts is everything the routes use. A test only needs the parts of its route.

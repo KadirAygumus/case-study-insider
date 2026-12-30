@@ -9,10 +9,10 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/campaign"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/models"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/campaign"
 )
 
 // CampaignStore runs the queries of the campaign module.

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/campaign"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/delivery"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/campaign"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/delivery"
 )
 
 type fakeProgress struct {

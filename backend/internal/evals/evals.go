@@ -11,10 +11,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/audience"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/composer"
 )
 
 //go:embed cases.json

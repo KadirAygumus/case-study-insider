@@ -14,7 +14,7 @@ import (
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/models"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/testdb"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/delivery"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/delivery"
 )
 
 const campaignID = 1

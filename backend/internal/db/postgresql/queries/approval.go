@@ -8,9 +8,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/campaign"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/models"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/delivery"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/campaign"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/delivery"
 )
 
 // peoplePerPart keeps a large audience from being in memory all at once.

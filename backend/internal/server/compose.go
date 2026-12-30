@@ -6,10 +6,10 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/composer"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/composer/tools"
 )
 
 // Room for the longest request with all its questions and answers, and for a long email.

@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/audience"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/composer/tools"
 )
 
 const (

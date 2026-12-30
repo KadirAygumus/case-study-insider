@@ -1,6 +1,6 @@
 package composer
 
-import "github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
+import "github.com/KadirAygumus/case-study-insider/backend/internal/modules/composer/tools"
 
 // Step is what the model is doing.
 type Step string

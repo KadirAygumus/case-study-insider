@@ -7,9 +7,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/audience"
 )
 
 // Limits keep the model from working forever. Counts is for one request to the

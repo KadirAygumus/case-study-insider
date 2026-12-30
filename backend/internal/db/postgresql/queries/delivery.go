@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/models"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/delivery"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/delivery"
 )
 
 // maxProblems keeps the list short if a provider writes something different in every

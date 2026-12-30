@@ -12,8 +12,8 @@ import (
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/providerstore"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/testdb"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/delivery"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/mockprovider"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/delivery"
 )
 
 var sms = delivery.Outgoing{Key: "message-1", Channel: delivery.SMS, To: "+999000000001", Body: "Merhaba Ayşe"}

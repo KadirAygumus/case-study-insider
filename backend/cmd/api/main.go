@@ -15,10 +15,10 @@ import (
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/ai/claude"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/ai/mock"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/config"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/queries"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/composer"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/server"
 )
 

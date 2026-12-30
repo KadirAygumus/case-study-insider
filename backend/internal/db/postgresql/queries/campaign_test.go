@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/KadirAygumus/case-study-insider/backend/internal/campaign"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/db/postgresql/testdb"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
+	"github.com/KadirAygumus/case-study-insider/backend/internal/modules/campaign"
 )
 
 var emailDraft = content.Draft{Channels: content.EmailOnly, EmailSubject: "Konu", EmailBody: "Selam {{first_name}}\n\"%30\""}
