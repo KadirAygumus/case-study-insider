@@ -4,14 +4,24 @@ import { ApiError } from '@/api/client'
 import { Campaign } from '@/api/types'
 
 import { campaignApi, type CampaignApi, type SavedCampaign } from './api'
-import type { SaveProblem } from './problems'
+import { isRefused, type SaveProblem } from './problems'
 import { findMistakes, onlyUsedTexts } from './texts'
+
+/** What the backend has, as far as the page knows. Contents are JSON, to compare them. */
+type Saved = {
+  id: number
+  version: number
+  status: SavedCampaign['status']
+  content: string
+  /** An edit that was sent. It stays here when its answer got lost, because it may be saved. */
+  sent?: string
+}
 
 /** The campaign on the screen, which the marketer can edit, save and approve. */
 export function useEditor(api: CampaignApi = campaignApi) {
   /** Keeps the texts of a channel that isn't used, in case the marketer switches back. */
   const campaign = ref<Campaign | null>(null)
-  const saved = ref<{ id: number; version: number; status: SavedCampaign['status']; content: string } | null>(null)
+  const saved = ref<Saved | null>(null)
   const busy = ref(false)
   const problem = ref<SaveProblem | null>(null)
 
@@ -25,7 +35,7 @@ export function useEditor(api: CampaignApi = campaignApi) {
   const mistakes = computed(() => (current.value ? findMistakes(current.value) : {}))
   const id = computed(() => saved.value?.id ?? null)
   const approved = computed(() => saved.value?.status === 'approved')
-  const unsaved = computed(() => current.value !== null && JSON.stringify(current.value) !== saved.value?.content)
+  const unsaved = computed(() => current.value !== null && (JSON.stringify(current.value) !== saved.value?.content || saved.value.sent !== undefined))
 
   /** Shows what the AI wrote. It is still the same campaign, so saving updates it. */
   function show(proposal: Campaign) {
@@ -42,7 +52,7 @@ export function useEditor(api: CampaignApi = campaignApi) {
     if (!content || busy.value || approved.value || Object.keys(mistakes.value).length > 0) return
     await run('save', async () => {
       const old = saved.value
-      const answer = await (old ? api.update(old.id, old.version, content) : create(content))
+      const answer = await (old ? update(old, content) : create(content))
       return () => remember(answer, content)
     })
   }
@@ -52,6 +62,26 @@ export function useEditor(api: CampaignApi = campaignApi) {
     // An earlier save did arrive, and the marketer has edited the campaign since then.
     const isOlder = JSON.stringify(Campaign.parse(answer)) !== JSON.stringify(content)
     return isOlder ? api.update(answer.id, answer.version, content) : answer
+  }
+
+  async function update(old: Saved, content: Campaign) {
+    const text = JSON.stringify(content)
+    if (old.sent !== undefined) {
+      const now = await api.load(old.id)
+      // The edit did arrive, so it isn't a change by someone else.
+      if (now.version === old.version + 1 && JSON.stringify(Campaign.parse(now)) === old.sent) {
+        if (old.sent === text) return now
+        old.version = now.version
+        old.content = old.sent
+      }
+    }
+    old.sent = text
+    try {
+      return await api.update(old.id, old.version, content)
+    } catch (error) {
+      if (error instanceof ApiError && isRefused(error)) old.sent = undefined
+      throw error
+    }
   }
 
   async function load(id: number) {

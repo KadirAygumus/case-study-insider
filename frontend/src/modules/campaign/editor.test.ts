@@ -271,3 +271,91 @@ test('after starting over, the same words are another campaign', async () => {
 
   expect([drafts.size, editor.id.value]).toEqual([2, 8])
 })
+
+/** A saved campaign on a server that loses the answer to an edit, before or after saving it. */
+async function losesEdit({ arrives }: { arrives: boolean }) {
+  let row = saved(4)
+  let lost = false
+  const update = vi.fn<CampaignApi['update']>(async (_, version, content) => {
+    if (version !== row.version) throw new ApiError(409, 'the campaign was changed in the meantime')
+    if (lost || arrives) row = saved(version + 1, content)
+    if (!lost) {
+      lost = true
+      throw new ApiError(0, "the server can't be reached")
+    }
+    return row
+  })
+  const { api, editor } = start({ update, load: vi.fn(async () => row) })
+  await editor.load(7)
+  editor.edit({ sms: 'Selam' })
+  await editor.save()
+  expect(editor.problem.value?.status).toBe(0)
+  return { api, editor, row: () => row, change: (changes: Partial<SavedCampaign>) => (row = { ...row, ...changes }) }
+}
+
+test('an edit that was saved although its answer got lost is not sent again', async () => {
+  const { api, editor, row } = await losesEdit({ arrives: true })
+  await editor.save()
+
+  expect([editor.problem.value, editor.unsaved.value, row().version, row().sms]).toEqual([null, false, 5, 'Selam'])
+  expect(api.update).toHaveBeenCalledOnce()
+})
+
+test('text typed after a lost answer is saved on top of it', async () => {
+  const { editor, row } = await losesEdit({ arrives: true })
+  editor.edit({ sms: 'Selam!' })
+  await editor.save()
+
+  expect([editor.problem.value, editor.unsaved.value, row().version, row().sms]).toEqual([null, false, 6, 'Selam!'])
+})
+
+test('an edit that never arrived is sent again', async () => {
+  const { editor, row } = await losesEdit({ arrives: false })
+  await editor.save()
+
+  expect([editor.problem.value, editor.unsaved.value, row().version, row().sms]).toEqual([null, false, 5, 'Selam'])
+})
+
+test('going back to the old text after a lost answer is a change too', async () => {
+  const { editor, row } = await losesEdit({ arrives: true })
+  editor.edit({ sms: campaign.sms })
+  expect(editor.unsaved.value).toBe(true)
+  await editor.save()
+
+  expect([editor.unsaved.value, row().version, row().sms]).toEqual([false, 6, campaign.sms])
+})
+
+test.each([
+  ['other text', { version: 5, sms: 'from another tab' }],
+  ['a newer version with the same text', { version: 6 }],
+])('after a lost answer, %s from another tab is still not overwritten', async (_, changes) => {
+  const { editor, row, change } = await losesEdit({ arrives: true })
+  const other = change(changes)
+  editor.edit({ sms: 'Selam!' })
+  await editor.save()
+
+  expect(editor.problem.value?.status).toBe(409)
+  expect([row(), editor.campaign.value?.sms, editor.unsaved.value]).toEqual([other, 'Selam!', true])
+})
+
+test('a refused edit is not looked up', async () => {
+  const update = vi.fn<CampaignApi['update']>().mockRejectedValueOnce(new ApiError(400, 'x')).mockResolvedValue(saved(5))
+  const { api, editor } = start({ update })
+  await editor.load(7)
+  editor.edit({ sms: 'Selam' })
+  await editor.save()
+  await editor.save()
+
+  expect(api.load).toHaveBeenCalledOnce()
+  expect(update).toHaveBeenCalledTimes(2)
+})
+
+test('while the server is still away, saving again stays safe', async () => {
+  const { api, editor, row } = await losesEdit({ arrives: true })
+  vi.mocked(api.load).mockRejectedValueOnce(new ApiError(0, "the server can't be reached"))
+  await editor.save()
+  expect(editor.problem.value).toMatchObject({ during: 'save', status: 0 })
+  await editor.save()
+
+  expect([editor.problem.value, editor.unsaved.value, row().version]).toEqual([null, false, 5])
+})

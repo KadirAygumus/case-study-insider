@@ -515,6 +515,8 @@ When a new draft was saved but the answer got lost, saving again made a second d
 
 **Alternative:** refusing a draft with the same content as another one. But two equal campaigns can be meant that way, for example a reminder a week later.
 
+**An edit needs no key,** because it names the version it changes. But after a lost answer, the page only knew the old version, so saving again looked like a change by someone else. Now it first reads the saved campaign. If that is exactly the edit it sent, one version later, it continues from there. Anything else is still reported as a change by someone else.
+
 **When the connection drops during a save,** the page says that it doesn't know whether it worked, and that saving again is safe.
 
 **What we give up:** the key is only in the open page. After a reload, the marketer writes a new campaign, and a draft whose answer got lost stays in the database unused.
