@@ -11,7 +11,19 @@ import (
 type LLM interface {
 	// Name tells the marketer whether the real model or the mock answered.
 	Name() string
-	Start(instructions string, available []tools.Tool, request string) Conversation
+	Start(task Task) Conversation
+}
+
+// Task is what the model has to do, and how it should answer.
+type Task struct {
+	Instructions string
+	Tools        []tools.Tool
+	Request      string
+
+	// Stream asks the model to show its answer while it writes. Without it, Writing
+	// is never called.
+	Stream  bool
+	Writing Writing
 }
 
 // Conversation remembers what was said, in the form its model needs.
@@ -20,6 +32,10 @@ type Conversation interface {
 	// The first reply is empty, because Start already has the request.
 	Next(ctx context.Context, reply Reply) ([]ToolCall, error)
 }
+
+// Writing gets the whole input of a tool call up to now, which is usually not valid
+// JSON yet. An empty input means that the model starts a call.
+type Writing func(tool, input string)
 
 // ToolCall is written by the model, so Input is untrusted.
 type ToolCall struct {

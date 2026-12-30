@@ -472,3 +472,15 @@ The marketer can change the texts and the channel by hand. The audience only cha
 **The window counts the people again,** because the numbers next to the campaign can be old. The backend still decides at the moment of approval (decision 25), so the final number can differ a little.
 
 **When the connection drops during approval,** the page doesn't claim that nothing was sent, because it can't know. It says that trying again is safe, since the backend sends nothing twice.
+
+## 31. Showing the texts while they are written
+
+**The growing texts are only a preview.** Only the campaign at the end has passed our checks. If a check fails and the AI starts again, the preview is cleared.
+
+**Streaming is an option of the LLM interface.** `Stream` in `composer/llm.go` is true or false for each request, and is only true when someone is watching. The alternative was to always stream, which is one way less to test. But then a normal request would lose `strict` for nothing. An LLM that can't stream can ignore the option.
+
+**While streaming, two tools aren't `strict`.** `strict` makes Claude's API guarantee the form of an answer, but the API can then hold the texts back until the end. So `propose_campaign` and `rewrite_messages` use Claude's faster streaming then, and the other two stay strict. Without streaming, all four are strict. Our own checks already cover the form, and Claude gets one more try. The eval set streams too, so it measures what the marketer gets.
+
+**The mock streams word by word,** so this can be seen and tested for free.
+
+**What we give up:** if the connection to Claude drops in the middle of an answer, the marketer sees an error and has to ask again.

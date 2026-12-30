@@ -16,6 +16,7 @@ const maxProposals = 2
 var proposeCampaignTool = Tool{
 	Name:        "propose_campaign",
 	Description: "Gives the marketer a finished campaign to review, and ends your work.",
+	WritesTexts: true,
 	Schema: object(map[string]any{
 		"rule": ruleSchema,
 		"channels": map[string]any{
@@ -47,6 +48,9 @@ func (s *Session) finish(ctx context.Context, proposal Proposal, err error) erro
 	}
 	if proposal.Reach, err = s.people.CountReach(ctx, proposal.Rule); err != nil {
 		return err
+	}
+	if proposal.Notes == nil {
+		proposal.Notes = []string{}
 	}
 	s.Result.Proposal = &proposal
 	return nil

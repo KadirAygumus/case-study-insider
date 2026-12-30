@@ -3,9 +3,11 @@ package mock
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/audience"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
@@ -154,5 +156,49 @@ func TestShorterExampleKeepsTheOfferAndTheAudience(t *testing.T) {
 func TestShorterExampleNeedsACampaign(t *testing.T) {
 	if result := compose(t, people{}, ShorterExample); result.Question == "" {
 		t.Errorf("result = %+v, want a question", result)
+	}
+}
+
+func TestWritesTheTextsWordByWord(t *testing.T) {
+	var texts []string
+	_, err := composer.New(LLM{}, people{}, composer.Limits{Counts: 5, Questions: 2}).ComposeLive(t.Context(),
+		composer.Request{Text: CaseExample, Answers: []composer.Answer{{Question: "?", Answer: "SMS"}}},
+		func(u composer.Update) {
+			if u.Texts.SMS != "" {
+				texts = append(texts, u.Texts.SMS)
+			}
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(texts) < 5 {
+		t.Fatalf("%d parts: %q", len(texts), texts)
+	}
+	for i := 1; i < len(texts); i++ {
+		if !strings.HasPrefix(texts[i], texts[i-1]) {
+			t.Errorf("%q doesn't continue %q", texts[i], texts[i-1])
+		}
+	}
+}
+
+func TestStopsWritingWhenTheMarketerLeaves(t *testing.T) {
+	ctx, leave := context.WithCancel(t.Context())
+	conversation := LLM{WordPause: time.Hour}.Start(composer.Task{
+		Request: `{"request":"` + EmptyExample + `","answers":[{"question":"?","answer":"30"}]}`,
+		Stream:  true,
+		Writing: func(string, string) { leave() },
+	})
+	_, err := conversation.Next(ctx, composer.Reply{})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Next() error = %v, want it to stop", err)
+	}
+}
+
+func TestAnswersAtOnceWithoutAStream(t *testing.T) {
+	// The pause would make this test hang.
+	_, err := composer.New(LLM{WordPause: time.Hour}, people{}, composer.Limits{Counts: 5, Questions: 2}).
+		Compose(t.Context(), composer.Request{Text: CaseExample})
+	if err != nil {
+		t.Errorf("Compose() error = %v", err)
 	}
 }

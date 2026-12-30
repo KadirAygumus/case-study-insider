@@ -80,7 +80,7 @@ func run() error {
 // AI off does the same with a key, so that testing costs nothing.
 func chooseLLM(settings config.LLM) composer.LLM {
 	if !settings.Enabled || settings.APIKey == "" {
-		return mock.LLM{}
+		return mock.LLM{WordPause: 40 * time.Millisecond}
 	}
 	return claude.New(settings.APIKey, settings.Model, settings.Effort)
 }

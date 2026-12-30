@@ -14,6 +14,7 @@ var rewriteMessagesTool = Tool{
 	Name: "rewrite_messages",
 	Description: "Changes the texts of the campaign the marketer already has, and ends your work. " +
 		"The audience and the channels stay the same. Give every text the campaign uses, also one you didn't change.",
+	WritesTexts: true,
 	Schema: object(map[string]any{
 		"sms":           smsSchema,
 		"email_subject": emailSubjectSchema,

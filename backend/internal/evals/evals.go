@@ -112,7 +112,8 @@ func Run(ctx context.Context, llm composer.LLM, limits composer.Limits, cases []
 		}
 		start := time.Now()
 		result, err := composer.New(llm, people{c.NobodyUnderDays}, limits).
-			Compose(ctx, composer.Request{Text: c.Request, Answers: c.Answers, Campaign: c.Campaign})
+			// Like the web page, because Claude's tools are less strict while it streams.
+			ComposeLive(ctx, composer.Request{Text: c.Request, Answers: c.Answers, Campaign: c.Campaign}, func(composer.Update) {})
 		answer := Answer{Case: c, Result: result, Took: time.Since(start)}
 		switch {
 		case errors.Is(err, composer.ErrNoAnswer):

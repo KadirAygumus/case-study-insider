@@ -7,6 +7,8 @@ type Tool struct {
 	Name        string
 	Description string
 	Schema      map[string]any
+	// WritesTexts means that the marketer can watch while its input is written.
+	WritesTexts bool
 }
 
 // All is what the model gets. A new tool also needs a line in Run.

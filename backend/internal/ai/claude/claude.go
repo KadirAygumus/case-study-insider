@@ -4,9 +4,11 @@ package claude
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,7 +26,7 @@ const (
 	// For one try. The library tries twice more when the API is busy or down.
 	timeout = time.Minute
 
-	// How often to ask again when an answer doesn't follow a tool's schema.
+	// How often to ask when an answer doesn't follow a tool's schema.
 	maxSchemaTries = 2
 )
 
@@ -67,9 +69,10 @@ func New(apiKey, model, effort string, options ...option.RequestOption) *LLM {
 
 func (l *LLM) Name() string { return l.model }
 
-func (l *LLM) Start(instructions string, available []tools.Tool, request string) composer.Conversation {
+func (l *LLM) Start(task composer.Task) composer.Conversation {
 	return &conversation{
-		llm: l,
+		llm:  l,
+		task: task,
 		params: anthropic.MessageNewParams{
 			Model:        l.model,
 			MaxTokens:    maxTokens,
@@ -77,17 +80,17 @@ func (l *LLM) Start(instructions string, available []tools.Tool, request string)
 			// Text that Claude has read before is cheaper. The first mark covers the
 			// tools and the instructions, the second one the conversation so far.
 			System: []anthropic.TextBlockParam{{
-				Text:         instructions,
+				Text:         task.Instructions,
 				CacheControl: anthropic.NewCacheControlEphemeralParam(),
 			}},
 			CacheControl: anthropic.NewCacheControlEphemeralParam(),
-			Tools:        toolParams(available),
-			Messages:     []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(request))},
+			Tools:        toolParams(task.Tools, task.Stream),
+			Messages:     []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(task.Request))},
 		},
 	}
 }
 
-func toolParams(available []tools.Tool) []anthropic.ToolUnionParam {
+func toolParams(available []tools.Tool, stream bool) []anthropic.ToolUnionParam {
 	params := make([]anthropic.ToolUnionParam, len(available))
 	for i, tool := range available {
 		// The library writes "type": "object" itself.
@@ -97,11 +100,15 @@ func toolParams(available []tools.Tool) []anthropic.ToolUnionParam {
 				schema.ExtraFields[key] = value
 			}
 		}
+		// The API holds back the input of a strict tool, so the marketer couldn't watch
+		// the texts. Our own checks find what strict would have prevented.
+		watched := stream && tool.WritesTexts
 		params[i] = anthropic.ToolUnionParam{OfTool: &anthropic.ToolParam{
-			Name:        tool.Name,
-			Description: anthropic.String(tool.Description),
-			InputSchema: schema,
-			Strict:      anthropic.Bool(true),
+			Name:                tool.Name,
+			Description:         anthropic.String(tool.Description),
+			InputSchema:         schema,
+			Strict:              anthropic.Bool(!watched),
+			EagerInputStreaming: anthropic.Bool(watched),
 		}}
 	}
 	return params
@@ -111,6 +118,7 @@ func toolParams(available []tools.Tool) []anthropic.ToolUnionParam {
 // its earlier turns were changed.
 type conversation struct {
 	llm    *LLM
+	task   composer.Task
 	params anthropic.MessageNewParams
 }
 
@@ -145,7 +153,7 @@ func (c *conversation) Next(ctx context.Context, reply composer.Reply) ([]compos
 // be cut off and still look valid.
 func (c *conversation) send(ctx context.Context) (*anthropic.Message, error) {
 	for range maxSchemaTries {
-		message, err := c.llm.client.Messages.New(ctx, c.params)
+		message, readable, err := c.ask(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("ask Claude: %w", err)
 		}
@@ -157,12 +165,65 @@ func (c *conversation) send(ctx context.Context) (*anthropic.Message, error) {
 
 		switch message.StopReason {
 		case anthropic.StopReasonToolUse, anthropic.StopReasonEndTurn:
-			return message, nil
+			if readable {
+				return message, nil
+			}
 		case anthropic.StopReasonSchemaEnforcementFailed:
-			continue
 		default:
 			return nil, fmt.Errorf("Claude stopped early: %s", message.StopReason)
 		}
 	}
 	return nil, errors.New("Claude's answers don't follow the schema of its tools")
+}
+
+// ask gets one answer, at once or in pieces.
+func (c *conversation) ask(ctx context.Context) (answer *anthropic.Message, readable bool, err error) {
+	if c.task.Stream {
+		return c.stream(ctx)
+	}
+	answer, err = c.llm.client.Messages.New(ctx, c.params)
+	return answer, true, err
+}
+
+// stream collects an answer while Claude writes it. The answer isn't readable when an
+// input is no JSON. The library replaces such an input with an empty one, so it has to
+// be checked here.
+func (c *conversation) stream(ctx context.Context) (answer *anthropic.Message, readable bool, err error) {
+	stream := c.llm.client.Messages.NewStreaming(ctx, c.params)
+	defer stream.Close()
+
+	var message anthropic.Message
+	complete, readable := false, true
+	var input strings.Builder // of the current tool call
+	for stream.Next() {
+		event := stream.Current()
+		if err := message.Accumulate(event); err != nil {
+			return nil, false, err
+		}
+		switch event := event.AsAny().(type) {
+		case anthropic.ContentBlockStartEvent:
+			input.Reset()
+			if call, ok := event.ContentBlock.AsAny().(anthropic.ToolUseBlock); ok {
+				c.task.Writing(call.Name, "")
+			}
+		case anthropic.ContentBlockDeltaEvent:
+			if delta, ok := event.Delta.AsAny().(anthropic.InputJSONDelta); ok && delta.PartialJSON != "" {
+				input.WriteString(delta.PartialJSON)
+				c.task.Writing(message.Content[event.Index].Name, input.String())
+			}
+		case anthropic.ContentBlockStopEvent:
+			if input.Len() > 0 && !json.Valid([]byte(input.String())) {
+				readable = false
+			}
+		case anthropic.MessageStopEvent:
+			complete = true
+		}
+	}
+	if err := stream.Err(); err != nil {
+		return nil, false, err
+	}
+	if !complete {
+		return nil, false, errors.New("the answer was cut off")
+	}
+	return &message, readable, nil
 }

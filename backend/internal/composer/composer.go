@@ -84,6 +84,15 @@ func (c *Composer) LLM() string { return c.llm.Name() }
 // Compose lets the model call tools until it asks the marketer something or
 // proposes a campaign.
 func (c *Composer) Compose(ctx context.Context, request Request) (Result, error) {
+	return c.compose(ctx, request, false, func(Update) {})
+}
+
+// ComposeLive does the same, and calls show whenever there is something new to see.
+func (c *Composer) ComposeLive(ctx context.Context, request Request, show func(Update)) (Result, error) {
+	return c.compose(ctx, request, true, show)
+}
+
+func (c *Composer) compose(ctx context.Context, request Request, stream bool, show func(Update)) (Result, error) {
 	if err := c.check(request); err != nil {
 		return Result{}, err
 	}
@@ -96,10 +105,18 @@ func (c *Composer) Compose(ctx context.Context, request Request) (Result, error)
 		return Result{}, err
 	}
 
-	conversation := c.llm.Start(instructions, tools.All, text)
+	updates := updates{show: show}
+	conversation := c.llm.Start(Task{
+		Instructions: instructions,
+		Tools:        tools.All,
+		Request:      text,
+		Stream:       stream,
+		Writing:      updates.writing,
+	})
 	session := tools.NewSession(c.people, c.limits, len(request.Answers), campaign)
 	var reply Reply
 	for range c.limits.Counts + spareTurns {
+		updates.send(Update{Step: Thinking})
 		calls, err := conversation.Next(ctx, reply)
 		if err != nil {
 			return Result{}, fmt.Errorf("%w: %w", ErrLLM, err)
@@ -109,6 +126,9 @@ func (c *Composer) Compose(ctx context.Context, request Request) (Result, error)
 			reply.Text = "Answer by calling one of the tools."
 		}
 		for _, call := range calls {
+			if call.Name == tools.CountPeople {
+				updates.send(Update{Step: Counting})
+			}
 			output, err := session.Run(ctx, call.Name, call.Input)
 			var wrong tools.Mistake
 			if err != nil && !errors.As(err, &wrong) {

@@ -166,7 +166,7 @@ type asking struct{}
 
 func (asking) Name() string { return "asking" }
 
-func (a asking) Start(string, []tools.Tool, string) composer.Conversation { return a }
+func (a asking) Start(composer.Task) composer.Conversation { return a }
 
 func (asking) Next(context.Context, composer.Reply) ([]composer.ToolCall, error) {
 	return []composer.ToolCall{{ID: "1", Name: "ask_marketer", Input: json.RawMessage(`{"question": "?"}`)}}, nil
@@ -174,7 +174,7 @@ func (asking) Next(context.Context, composer.Reply) ([]composer.ToolCall, error)
 
 type failing struct{ asking }
 
-func (f failing) Start(string, []tools.Tool, string) composer.Conversation { return f }
+func (f failing) Start(composer.Task) composer.Conversation { return f }
 
 func (failing) Next(context.Context, composer.Reply) ([]composer.ToolCall, error) {
 	return nil, errors.New("no credit")
@@ -219,5 +219,25 @@ func TestNobodyMatchesShortPeriods(t *testing.T) {
 	long, _ := people{30}.CountReach(t.Context(), rule(t, bursa))
 	if short.Matched != 0 || long.Matched == 0 {
 		t.Errorf("29 days = %+v, 30 days = %+v", short, long)
+	}
+}
+
+// watched is a model that keeps the task it got.
+type watched struct {
+	asking
+	task *composer.Task
+}
+
+func (w watched) Start(task composer.Task) composer.Conversation {
+	*w.task = task
+	return w
+}
+
+// The web page streams, and Claude's tools are less strict then.
+func TestRunAsksLikeTheWebPage(t *testing.T) {
+	var task composer.Task
+	Run(t.Context(), watched{task: &task}, composer.Limits{Counts: 5, Questions: 2}, []Case{{Request: "Bursa"}}, func(Answer) {})
+	if !task.Stream {
+		t.Error("Stream = false, want what the marketer gets")
 	}
 }

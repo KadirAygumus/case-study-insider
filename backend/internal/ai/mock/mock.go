@@ -10,9 +10,9 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/KadirAygumus/case-study-insider/backend/internal/composer"
-	"github.com/KadirAygumus/case-study-insider/backend/internal/composer/tools"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/content"
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
@@ -28,19 +28,23 @@ const (
 	ShorterExample = "Daha kısa yap"
 )
 
-type LLM struct{}
+type LLM struct {
+	// WordPause is the time between two words of a stream. Tests don't wait.
+	WordPause time.Duration
+}
 
 var _ composer.LLM = LLM{}
 
 func (LLM) Name() string { return "mock" }
 
-func (LLM) Start(_ string, _ []tools.Tool, request string) composer.Conversation {
-	return &conversation{request: request}
+func (l LLM) Start(task composer.Task) composer.Conversation {
+	return &conversation{task: task, wordPause: l.WordPause}
 }
 
 type conversation struct {
-	request string
-	reaches []reach
+	task      composer.Task
+	wordPause time.Duration
+	reaches   []reach
 }
 
 type reach struct {
@@ -51,6 +55,34 @@ type reach struct {
 }
 
 func (c *conversation) Next(ctx context.Context, reply composer.Reply) ([]composer.ToolCall, error) {
+	calls, err := c.chooseCalls(reply)
+	if err != nil || !c.task.Stream {
+		return calls, err
+	}
+	for _, call := range calls {
+		if err := c.write(ctx, call); err != nil {
+			return nil, err
+		}
+	}
+	return calls, nil
+}
+
+// write shows the input word by word, like a real model.
+func (c *conversation) write(ctx context.Context, call composer.ToolCall) error {
+	input := ""
+	for word := range strings.SplitAfterSeq(string(call.Input), " ") {
+		input += word
+		c.task.Writing(call.Name, input)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(c.wordPause):
+		}
+	}
+	return nil
+}
+
+func (c *conversation) chooseCalls(reply composer.Reply) ([]composer.ToolCall, error) {
 	// Every result the scripts wait for is a count.
 	for _, result := range reply.Results {
 		var counted reach
@@ -71,7 +103,7 @@ func (c *conversation) Next(ctx context.Context, reply composer.Reply) ([]compos
 		Answers  []composer.Answer  `json:"answers"`
 		Campaign *composer.Campaign `json:"campaign"`
 	}
-	if err := json.Unmarshal([]byte(c.request), &request); err != nil {
+	if err := json.Unmarshal([]byte(c.task.Request), &request); err != nil {
 		return nil, fmt.Errorf("read request: %w", err)
 	}
 

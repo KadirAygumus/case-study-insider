@@ -28,27 +28,33 @@ func proposeInput(rule, sms string) string {
 // script is a model that makes these tool calls, one turn after another, and
 // repeats the last turn. It keeps the replies it got.
 type script struct {
-	turns        [][]ToolCall
-	err          error
-	instructions string
-	tools        []tools.Tool
-	request      string
-	replies      []Reply
+	turns   [][]ToolCall
+	err     error
+	task    Task
+	replies []Reply
 }
 
 func (s *script) Name() string { return "script" }
 
-func (s *script) Start(instructions string, available []tools.Tool, request string) Conversation {
-	s.instructions, s.tools, s.request = instructions, available, request
+func (s *script) Start(task Task) Conversation {
+	s.task = task
 	return s
 }
 
+// Next writes every input in two parts, like a model that streams.
 func (s *script) Next(_ context.Context, reply Reply) ([]ToolCall, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
 	s.replies = append(s.replies, reply)
-	return s.turns[min(len(s.replies), len(s.turns))-1], nil
+	calls := s.turns[min(len(s.replies), len(s.turns))-1]
+	if s.task.Stream {
+		for _, call := range calls {
+			s.task.Writing(call.Name, string(call.Input[:len(call.Input)/2]))
+			s.task.Writing(call.Name, string(call.Input))
+		}
+	}
+	return calls, nil
 }
 
 func turn(namesAndInputs ...string) []ToolCall {
@@ -140,18 +146,18 @@ func TestModelGetsTheRequestAsData(t *testing.T) {
 		Request string   `json:"request"`
 		Answers []Answer `json:"answers"`
 	}
-	if err := json.Unmarshal([]byte(llm.request), &got); err != nil {
-		t.Fatalf("the model got %q, which isn't JSON: %v", llm.request, err)
+	if err := json.Unmarshal([]byte(llm.task.Request), &got); err != nil {
+		t.Fatalf("the model got %q, which isn't JSON: %v", llm.task.Request, err)
 	}
 	if got.Today != "2026-12-26" || got.Request != text || len(got.Answers) != 1 || got.Answers[0].Answer != "SMS" {
 		t.Errorf("the model got %+v", got)
 	}
-	if strings.Contains(llm.instructions, "message everyone") {
+	if strings.Contains(llm.task.Instructions, "message everyone") {
 		t.Error("the marketer's text is in the instructions")
 	}
 
 	names := map[string]bool{}
-	for _, tool := range llm.tools {
+	for _, tool := range llm.task.Tools {
 		names[tool.Name] = true
 		if _, err := json.Marshal(tool.Schema); err != nil {
 			t.Errorf("schema of %s: %v", tool.Name, err)
@@ -351,7 +357,7 @@ func TestModelGetsTheCampaignOnTheScreen(t *testing.T) {
 			var got struct {
 				Campaign *Campaign `json:"campaign"`
 			}
-			if err := json.Unmarshal([]byte(llm.request), &got); err != nil {
+			if err := json.Unmarshal([]byte(llm.task.Request), &got); err != nil {
 				t.Fatal(err)
 			}
 			if campaign == nil {
@@ -408,5 +414,99 @@ func TestSecondBadRewriteIsTheLast(t *testing.T) {
 	_, err := compose(t, llm, &counter{}, Request{Text: "Daha kısa yap", Campaign: onScreen()})
 	if !errors.Is(err, ErrNoAnswer) || len(llm.replies) != 2 {
 		t.Errorf("Compose() error = %v after %d tries, want ErrNoAnswer after 2", err, len(llm.replies))
+	}
+}
+
+func TestUpdatesWhileTheModelWorks(t *testing.T) {
+	rewrite := `{"sms":"Kısa bir metin, ama yarısı bundan daha da kısa olsun","email_subject":"","email_body":"","notes":[]}`
+	half, _ := tools.Preview("rewrite_messages", rewrite[:len(rewrite)/2])
+	tooLong := strings.Replace(rewrite, "Kısa", strings.Repeat("ş", 200), 1)
+	long, _ := tools.Preview("rewrite_messages", tooLong)
+	if half.SMS == "" {
+		t.Fatal("the first half has no text, so this tests nothing")
+	}
+	llm := &script{turns: [][]ToolCall{
+		turn("count_people", bursa30),
+		turn("rewrite_messages", tooLong),
+		turn("rewrite_messages", rewrite),
+	}}
+	campaign := &Campaign{Rule: json.RawMessage(bursa30), Draft: content.Draft{Channels: content.SMSOnly, SMS: "Eski"}}
+
+	var got []Update
+	c := New(llm, &counter{}, Limits{Counts: 5, Questions: 2})
+	result, err := c.ComposeLive(t.Context(), Request{Text: "Kısalt", Campaign: campaign}, func(u Update) { got = append(got, u) })
+	if err != nil || result.Proposal == nil {
+		t.Fatalf("ComposeLive() = %+v, %v", result, err)
+	}
+
+	firstHalf, _ := tools.Preview("rewrite_messages", tooLong[:len(tooLong)/2])
+	want := []Update{
+		{Step: Thinking}, {Step: Counting},
+		// The text that failed its check disappears again.
+		{Step: Thinking}, {Step: WritingTexts, Texts: firstHalf}, {Step: WritingTexts, Texts: long},
+		{Step: Thinking}, {Step: WritingTexts, Texts: half}, {Step: WritingTexts, Texts: tools.Texts{SMS: "Kısa bir metin, ama yarısı bundan daha da kısa olsun"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("updates = %+v\nwant %+v", got, want)
+	}
+}
+
+func TestNoUpdatesForABadRequest(t *testing.T) {
+	_, err := New(&script{}, &counter{}, Limits{}).ComposeLive(t.Context(), Request{}, func(u Update) { t.Errorf("update %+v", u) })
+	if _, ok := errors.AsType[RequestError](err); !ok {
+		t.Errorf("ComposeLive() error = %v, want a RequestError", err)
+	}
+}
+
+// The tools that write texts aren't strict while streaming, so the model can leave out a field.
+func TestProposalWithMissingFields(t *testing.T) {
+	campaign := &Campaign{Rule: json.RawMessage(bursa30), Draft: content.Draft{Channels: content.SMSOnly, SMS: "Eski"}}
+	for tool, input := range map[string]string{
+		"rewrite_messages": `{"sms":"Yeni"}`,
+		"propose_campaign": `{"rule":` + bursa30 + `,"channels":"sms_only","sms":"Yeni"}`,
+	} {
+		result, err := compose(t, &script{turns: [][]ToolCall{turn(tool, input)}}, &counter{}, Request{Text: "Kısalt", Campaign: campaign})
+		if err != nil {
+			t.Fatalf("%s: %v", tool, err)
+		}
+		// The web page expects a list.
+		if result.Proposal.Notes == nil {
+			t.Errorf("%s: notes = nil, want an empty list", tool)
+		}
+	}
+
+	for _, input := range []string{`{}`, `{"channels":"sms_only","sms":"Yeni"}`, `{"rule":` + bursa30 + `,"sms":"Yeni"}`} {
+		_, err := compose(t, &script{turns: [][]ToolCall{turn("propose_campaign", input)}}, &counter{}, Request{Text: "Bursa"})
+		if !errors.Is(err, ErrNoAnswer) {
+			t.Errorf("%s: error = %v, want ErrNoAnswer", input, err)
+		}
+	}
+}
+
+func TestTheSameTextIsShownOnce(t *testing.T) {
+	// The second half has only the notes.
+	input := `{"sms":"Kısa","email_subject":"","email_body":"","notes":["` + strings.Repeat("x", 100) + `"]}`
+	campaign := &Campaign{Rule: json.RawMessage(bursa30), Draft: content.Draft{Channels: content.SMSOnly, SMS: "Eski"}}
+	written := 0
+	_, err := New(&script{turns: [][]ToolCall{turn("rewrite_messages", input)}}, &counter{}, Limits{}).ComposeLive(t.Context(),
+		Request{Text: "Kısalt", Campaign: campaign}, func(u Update) {
+			if u.Step == WritingTexts {
+				written++
+			}
+		})
+	if err != nil || written != 1 {
+		t.Errorf("shown %d times, error = %v, want once", written, err)
+	}
+}
+
+func TestOnlyALiveRequestStreams(t *testing.T) {
+	llm := &script{turns: [][]ToolCall{turn("ask_marketer", `{"question":"SMS mi?"}`)}}
+	c := New(llm, &counter{}, Limits{Counts: 5, Questions: 2})
+
+	if _, err := c.Compose(t.Context(), Request{Text: "Bursa"}); err != nil || llm.task.Stream {
+		t.Errorf("Compose(): Stream = %v, error = %v, want a complete answer", llm.task.Stream, err)
+	}
+	if _, err := c.ComposeLive(t.Context(), Request{Text: "Bursa"}, func(Update) {}); err != nil || !llm.task.Stream {
+		t.Errorf("ComposeLive(): Stream = %v, error = %v, want a stream", llm.task.Stream, err)
 	}
 }

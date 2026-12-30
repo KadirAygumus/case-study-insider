@@ -9,8 +9,11 @@ import (
 	"github.com/KadirAygumus/case-study-insider/backend/internal/guardrails/segment"
 )
 
+// CountPeople is the name of the tool that counts.
+const CountPeople = "count_people"
+
 var countPeopleTool = Tool{
-	Name:        "count_people",
+	Name:        CountPeople,
 	Description: "Counts the people who match a rule, and how many of them agreed to get SMS, email and both.",
 	Schema:      ruleSchema,
 }
