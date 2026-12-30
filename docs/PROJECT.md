@@ -73,12 +73,12 @@ We also have to build:
 The brief allows 7 days. The email gives no date.
 
 - [ ] GitHub or GitLab repository, public until the evaluation is finished
-- [ ] `docker compose up` starts everything with one command, including seed data and the mock provider, without a `.env` file
-- [ ] `make test` passes with only Docker installed and no API key, and covers both successful and failing scenarios
-- [ ] `README.md`: setup, a short architecture summary, and a known limitations section that stays up to date
-- [ ] `DECISIONS.md`: important decisions, the alternatives considered and the reasons
-- [ ] `CLAUDE.md` or `AGENTS.md`: commands, architecture and project rules, committed and matching the code
-- [ ] `ai-sessions/`: raw records of every AI session
+- [x] `docker compose up` starts everything with one command, including seed data and the mock provider, without a `.env` file
+- [x] `make test` passes with only Docker installed and no API key, and covers both successful and failing scenarios
+- [x] `README.md`: setup, a short architecture summary, and a known limitations section that stays up to date
+- [x] `DECISIONS.md`: important decisions, the alternatives considered and the reasons
+- [x] `CLAUDE.md` or `AGENTS.md`: commands, architecture and project rules, committed and matching the code
+- [x] `ai-sessions/`: raw records of every AI session
 
 The finished repository link is sent by replying to all on the case email.
 
