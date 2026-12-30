@@ -26,9 +26,18 @@ test('reads without a body and replaces with PUT', async () => {
   await put('/campaigns/1', { version: 1 }, Count)
 
   expect(vi.mocked(fetch).mock.calls).toEqual([
-    ['/api/campaigns/1', { method: 'GET' }],
+    ['/api/campaigns/1', { method: 'GET', signal: expect.any(AbortSignal) }],
     ['/api/campaigns/1', expect.objectContaining({ method: 'PUT', body: '{"version":1}' })],
   ])
+})
+
+test('gives up on reading when no answer comes', async () => {
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort())
+  vi.stubGlobal('fetch', vi.fn(async (_: string, { signal }: RequestInit) => signal?.throwIfAborted()))
+
+  await expect(get('/campaigns/1', Count)).rejects.toMatchObject({ status: 0, message: "the server can't be reached" })
+  expect(timeout).toHaveBeenCalledWith(10_000)
+  timeout.mockRestore()
 })
 
 test("an error has the API's own words", async () => {

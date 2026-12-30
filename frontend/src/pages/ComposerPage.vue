@@ -18,6 +18,8 @@ import { isOutdated } from '@/modules/campaign/problems'
 import SaveBar from '@/modules/campaign/SaveBar.vue'
 import Chat from '@/modules/composer/Chat.vue'
 import { useConversation } from '@/modules/composer/conversation'
+import DeliveryCard from '@/modules/delivery/DeliveryCard.vue'
+import { useProgress } from '@/modules/delivery/progress'
 
 const notes = ref<string[]>([])
 const { reach, failed: countFailed, show: showReach, count } = useReach()
@@ -30,6 +32,8 @@ const { messages, llm, busy: composing, problem, ...chat } = useConversation({
     notes.value = proposal.notes
   },
 })
+
+const { progress, lost: progressLost, ...delivery } = useProgress()
 
 const title = computed(() => (id.value ? `Campaign ${id.value}` : 'New campaign'))
 // The AI's answer would replace whatever is typed in the meantime.
@@ -68,6 +72,11 @@ onMounted(() => {
   const id = idFrom(location.href)
   if (id) void open(id)
 })
+// Right after the approval, and when an approved campaign is opened again.
+watch(
+  () => (approved.value ? id.value : null),
+  (id) => (id ? delivery.follow(id) : delivery.stop()),
+)
 watch(id, (id) => history.replaceState(null, '', addressWith(location.href, id)))
 </script>
 
@@ -95,6 +104,7 @@ watch(id, (id) => history.replaceState(null, '', addressWith(location.href, id))
         <template v-if="campaign">
           <div class="flex-1 overflow-y-auto p-6">
             <div class="mx-auto flex max-w-4xl flex-col gap-4">
+              <DeliveryCard v-if="approved" :progress="progress" :lost="progressLost" />
               <AudienceCard :rule="campaign.rule" :reach="reach" :failed="countFailed" @count-again="count(campaign.rule)">
                 <ChannelSelect :model-value="campaign.channels" :locked="locked" @update:model-value="editor.edit({ channels: $event })" />
               </AudienceCard>

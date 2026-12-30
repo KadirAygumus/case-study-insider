@@ -13,8 +13,11 @@ export class ApiError extends Error {
 const unreachable = "the server can't be reached"
 const ErrorAnswer = z.object({ error: z.string() })
 
+/** Reading takes milliseconds. Without a limit, a page could wait a minute for a server that is gone. */
+const readTimeoutMs = 10_000
+
 export function get<Answer>(path: string, expected: z.ZodType<Answer>): Promise<Answer> {
-  return send(path, { method: 'GET' }, expected)
+  return send(path, { method: 'GET', signal: AbortSignal.timeout(readTimeoutMs) }, expected)
 }
 
 export function post<Answer>(path: string, body: unknown, expected: z.ZodType<Answer>): Promise<Answer> {

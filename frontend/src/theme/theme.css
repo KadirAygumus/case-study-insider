@@ -33,6 +33,8 @@
   /* Covers the page behind a dialog. */
   --color-backdrop: rgb(26 27 35 / 50%);
 
+  --color-success: #15803d;
+
   --color-warning: #b45309;
   --color-warning-container: #fef3c7;
   --color-on-warning-container: #78350f;

@@ -4,7 +4,7 @@ Case study: AI Native - Software Engineer.
 
 A tool that turns a marketer's plain-language request into an SMS and email campaign. Claude proposes the audience and the messages, a person approves them, and a queue sends them to a mock provider. See [docs/PROJECT.md](docs/PROJECT.md) for the full requirements.
 
-**Status:** in progress. The backend is complete: composing with Claude or a mock LLM, saving, approving, sending and the delivery status. The web page can turn a request into a campaign, edit it, save it as a draft and approve it so far. The delivery status still needs the API.
+**Status:** in progress. The backend is complete: composing with Claude or a mock LLM, saving, approving, sending and the delivery status. The web page can turn a request into a campaign, edit it, save it as a draft, approve it and show live how the sending goes.
 
 ## Run it
 
@@ -167,7 +167,6 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 ## Known limitations
 
-- The web page can't show the delivery of a campaign yet.
 - A saved draft opens again after a reload, but the conversation is lost. There is no list of campaigns, so a draft is only found by its address, such as `/?campaign=12`.
 - The queue is first come, first served. A small campaign that is approved after a large one waits for it.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
