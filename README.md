@@ -4,7 +4,7 @@ Case study: AI Native - Software Engineer.
 
 A tool that turns a marketer's plain-language request into an SMS and email campaign. Claude proposes the audience and the messages, a person approves them, and a queue sends them to a mock provider. See [docs/PROJECT.md](docs/PROJECT.md) for the full requirements.
 
-**Status:** in progress. The backend is complete: composing with Claude or a mock LLM, saving, approving, sending and the delivery status. The web page can turn a request into a campaign, show the texts while the AI writes them, edit it, save it as a draft, approve it and show live how the sending goes.
+**Status:** complete. On the web page you can turn a request into a campaign, watch the texts while the AI writes them, change them yourself or by asking the AI, save the campaign as a draft, approve it and see live how the sending goes. It works with Claude, or without an API key with a mock LLM.
 
 ## Run it
 
@@ -156,7 +156,7 @@ The progress and the cost appear in the terminal, and the full report goes to th
 make eval CASE=shorter
 ```
 
-Claude Opus 5.6 got 12 of 12 right in both runs so far, for about $0.21 each. See [docs/eval-results.md](docs/eval-results.md) for every answer of the last run. That was before the prompt and the checks got a rule about offers without an end date.
+Claude Opus 5.6 got 12 of 12 right in all three runs so far, for about $0.21 each. See [docs/eval-results.md](docs/eval-results.md) for every answer of the last run, on 30 December 2026. It was the first one that streams the answers, as the web page does, and that checks for invented end dates.
 
 ## Architecture
 
@@ -176,7 +176,7 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 - A saved draft opens again after a reload, but the conversation is lost. There is no list of campaigns, so a draft is only found by its address, such as `/?campaign=12`.
 - The queue is first come, first served. A small campaign that is approved after a large one waits for it.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
-- The automated tests use a fake Claude API. The real Claude got the 12 example requests right in both runs so far, but it can answer differently each time. The checks can't judge the tone, and they only find invented promises that have a number, a link or a common phrase about time.
+- The automated tests use a fake Claude API. The real Claude got the 12 example requests right in all three runs so far, but it can answer differently each time. The checks can't judge the tone, and they only find invented promises that have a number, a link or a common phrase about time.
 - The API has no login, so anyone who can reach it can count people and prepare campaigns.
 - If someone withdraws their consent in the milliseconds between our last check and the sending, they still get the message.
 - Nobody gets the message of a campaign twice, because the mock provider recognizes a repeated key. Two campaigns with the same text are separate, so someone in both audiences gets both. With a real provider that has no such keys, a dropped connection would leave a choice between sending twice and not sending at all.
