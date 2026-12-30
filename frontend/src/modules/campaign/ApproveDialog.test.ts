@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { createSSRApp } from 'vue'
+import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
 import type { Campaign, Reach } from '@/api/types'
@@ -36,4 +36,23 @@ test("shows no text of a channel that isn't used", async () => {
 test("can't send before the people are counted, or to nobody", async () => {
   expect(sendButton(await render({}, null))).toMatch(disabled)
   expect(sendButton(await render({}, { matched: 5, sms: 0, email: 0, both: 0 }))).toMatch(disabled)
+})
+
+/** The visible text, without the tags. */
+const words = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+
+test('says how long each text is and how many people get it', async () => {
+  const text = words(await render({ channels: 'sms_first' }, reach))
+  expect(text).toMatch(/SMS text 9 \/ 160 characters · 128 people/)
+  expect(text).toMatch(/Email text Subject 4 \/ 80 · 41 people/)
+  expect(text).toContain('SMS first, email if not allowed')
+  // Nobody has been counted yet, which isn't the same as nobody.
+  expect(words(await render({}, null))).not.toMatch(/\d+ people/)
+})
+
+test('shows the audience that the page gives it, and warns that sending is final', async () => {
+  const props = { campaign, reach, countFailed: false, problem: null, busy: false }
+  const html = await renderToString(createSSRApp({ render: () => h(ApproveDialog, props, { audience: () => 'City is İstanbul' }) }))
+  expect(html).toContain('City is İstanbul')
+  expect(html).toMatch(/bg-warning-container(?:(?!<\/dialog).)*Sending can(?:'|&#39;)t be undone/s)
 })

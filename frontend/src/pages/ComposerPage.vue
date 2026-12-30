@@ -8,6 +8,7 @@ import Spinner from '@/components/atoms/Spinner.vue'
 import Notice from '@/components/molecules/Notice.vue'
 import AudienceCard from '@/modules/audience/AudienceCard.vue'
 import { useReach } from '@/modules/audience/reach'
+import RuleChips from '@/modules/audience/RuleChips.vue'
 import { idFrom } from '@/modules/campaign/address'
 import ApproveDialog from '@/modules/campaign/ApproveDialog.vue'
 import AssistantNotes from '@/modules/campaign/AssistantNotes.vue'
@@ -194,7 +195,9 @@ watch(address, (address) => window.history.replaceState(null, '', address))
             @approve="approve"
             @cancel="confirming = false"
             @count-again="count(campaign.rule)"
-          />
+          >
+            <template #audience><RuleChips :rule="campaign.rule" /></template>
+          </ApproveDialog>
         </template>
         <div v-else-if="growing" class="flex-1 overflow-y-auto p-6">
           <WritingCard :texts="growing" class="mx-auto max-w-4xl" />

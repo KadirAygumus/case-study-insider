@@ -651,3 +651,11 @@ A chat is saved as soon as the marketer sends a message, but the AI's answer sti
 **Alternative:** a worker that takes the requests from a queue in PostgreSQL. The marketer could then leave the page and find the answer later. This is a good next step after the hand-in.
 
 **What we give up:** an answer is lost when the page is closed too early, and each request needs its own open tab.
+
+## 44. The confirmation window shows everything that gets approved
+
+It now also shows the audience rule, the chosen channels, the length of each text with the number of people who get it, and a yellow warning that sending can't be undone. This completes the window from the Stitch design. The marketer can check the whole campaign in one place before the one step that is final.
+
+**What differs from the design:** the window has no campaign name, because campaigns have none. The email subject has a character count too, because it has a limit like the SMS.
+
+**Alternative:** leaving the rule and the counts on the page behind the window, where they can't be seen well while deciding.
