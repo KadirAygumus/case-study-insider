@@ -1,7 +1,13 @@
 <script setup lang="ts">
+import { pageFrom } from '@/pages/address'
+import CampaignsPage from '@/pages/CampaignsPage.vue'
 import ComposerPage from '@/pages/ComposerPage.vue'
+
+// The links load the app again, so the page never changes later.
+const page = pageFrom(location.href)
 </script>
 
 <template>
-  <ComposerPage />
+  <CampaignsPage v-if="page === 'campaigns'" />
+  <ComposerPage v-else />
 </template>

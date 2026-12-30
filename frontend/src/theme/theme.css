@@ -34,6 +34,8 @@
   --color-backdrop: rgb(26 27 35 / 50%);
 
   --color-success: #15803d;
+  --color-success-container: #dcfce7;
+  --color-on-success-container: #14532d;
 
   --color-warning: #b45309;
   --color-warning-container: #fef3c7;
@@ -48,6 +50,9 @@
   --font-headline: 'Red Hat Display', sans-serif;
   --font-mono: 'Reddit Mono', monospace;
 
+  --text-page: 24px;
+  --text-page--line-height: 32px;
+  --text-page--font-weight: 600;
   --text-headline: 18px;
   --text-headline--line-height: 24px;
   --text-headline--font-weight: 600;

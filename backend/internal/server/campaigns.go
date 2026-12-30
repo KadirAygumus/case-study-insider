@@ -16,7 +16,7 @@ import (
 // maxKeyLength is far more than a random key needs.
 const maxKeyLength = 100
 
-// listedCampaigns is how many campaigns the start page shows.
+// listedCampaigns is how many campaigns the page with all campaigns shows.
 const listedCampaigns = 20
 
 type draftRequest struct {

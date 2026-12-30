@@ -23,13 +23,22 @@ test('reads the dates that Go sends', () => {
   expect(ListedCampaign.safeParse({ ...draft, created_at: 'yesterday' }).success).toBe(false)
 })
 
-test('an error can be tried again and leaves the start page usable', async () => {
+test('an error is not an empty list, and can be tried again', async () => {
   const read = vi.fn().mockRejectedValueOnce(new ApiError(0, 'x')).mockResolvedValueOnce([draft])
   const { campaigns, failed, load } = useCampaigns(read)
-  expect([campaigns.value, failed.value]).toEqual([[], false])
+  expect([campaigns.value, failed.value]).toEqual([null, false])
   await load()
-  expect([campaigns.value, failed.value]).toEqual([[], true])
+  expect([campaigns.value, failed.value]).toEqual([null, true])
   await load()
 
   expect([campaigns.value, failed.value]).toEqual([[draft], false])
+})
+
+test('keeps the campaigns when loading them again fails', async () => {
+  const read = vi.fn().mockResolvedValueOnce([draft]).mockRejectedValueOnce(new ApiError(0, 'x'))
+  const { campaigns, failed, load } = useCampaigns(read)
+  await load()
+  await load()
+
+  expect([campaigns.value, failed.value]).toEqual([[draft], true])
 })

@@ -88,7 +88,7 @@ curl -X PUT http://localhost:8080/campaigns/1 -d '{"version": 1, "rule": {"condi
 curl http://localhost:8080/campaigns/1
 ```
 
-List the 20 newest campaigns, as the start page does:
+List the 20 newest campaigns, as the Campaigns page does:
 
 ```bash
 curl http://localhost:8080/campaigns
@@ -182,7 +182,7 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 ## Known limitations
 
 - A saved draft opens again after a reload, but the conversation is lost.
-- The start page lists only the 20 newest campaigns. An older one is found by its address, such as `/?campaign=12`.
+- The Campaigns page lists only the 20 newest campaigns. An older one is found by its address, such as `/?campaign=12`.
 - The queue is first come, first served. A small campaign that is approved after a large one waits for it.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
 - The automated tests use a fake Claude API. The real Claude got the 12 example requests right in all three runs so far, but it can answer differently each time. The checks can't judge the tone, and they only find invented promises that have a number, a link or a common phrase about time.

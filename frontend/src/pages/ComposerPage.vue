@@ -1,20 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import Badge from '@/components/atoms/Badge.vue'
 import Icon from '@/components/atoms/Icon.vue'
 import Spinner from '@/components/atoms/Spinner.vue'
 import Notice from '@/components/molecules/Notice.vue'
-import PageHeader from '@/components/molecules/PageHeader.vue'
 import AudienceCard from '@/modules/audience/AudienceCard.vue'
 import { useReach } from '@/modules/audience/reach'
 import { addressWith, idFrom } from '@/modules/campaign/address'
 import ApproveDialog from '@/modules/campaign/ApproveDialog.vue'
 import AssistantNotes from '@/modules/campaign/AssistantNotes.vue'
-import CampaignList from '@/modules/campaign/CampaignList.vue'
 import ChannelSelect from '@/modules/campaign/ChannelSelect.vue'
 import { useEditor } from '@/modules/campaign/editor'
-import { useCampaigns } from '@/modules/campaign/list'
 import MessageCard from '@/modules/campaign/MessageCard.vue'
 import { isOutdated } from '@/modules/campaign/problems'
 import SaveBar from '@/modules/campaign/SaveBar.vue'
@@ -23,6 +20,8 @@ import Chat from '@/modules/composer/Chat.vue'
 import { useConversation } from '@/modules/composer/conversation'
 import DeliveryCard from '@/modules/delivery/DeliveryCard.vue'
 import { useProgress } from '@/modules/delivery/progress'
+
+import AppHeader from './AppHeader.vue'
 
 const notes = ref<string[]>([])
 const { reach, failed: countFailed, show: showReach, count } = useReach()
@@ -36,7 +35,6 @@ const { messages, llm, update, busy: composing, problem, ...chat } = useConversa
   },
 })
 
-const { campaigns, failed: listFailed, load: loadList } = useCampaigns()
 const { progress, lost: progressLost, ...delivery } = useProgress()
 
 const title = computed(() => (id.value ? `Campaign ${id.value}` : 'New campaign'))
@@ -71,13 +69,19 @@ function startOver() {
   editor.startOver()
   showReach(null)
   notes.value = []
-  void loadList()
+}
+
+/** The browser asks before a link or a reload throws the marketer's work away. */
+function askBeforeLeaving(event: BeforeUnloadEvent) {
+  if (unsaved.value || composing.value) event.preventDefault()
 }
 
 onMounted(() => {
+  addEventListener('beforeunload', askBeforeLeaving)
   const id = idFrom(location.href)
-  void (id ? open(id) : loadList())
+  if (id) void open(id)
 })
+onUnmounted(() => removeEventListener('beforeunload', askBeforeLeaving))
 // Right after the approval, and when an approved campaign is opened again.
 watch(
   () => (approved.value ? id.value : null),
@@ -88,9 +92,9 @@ watch(id, (id) => history.replaceState(null, '', addressWith(location.href, id))
 
 <template>
   <div class="flex min-h-screen flex-col lg:h-screen">
-    <PageHeader icon="campaign" title="Smart Campaign Composer">
+    <AppHeader page="composer">
       <Badge v-if="llm === 'mock'" title="Prepared answers instead of a real AI model"><Icon name="demo" /> Demo mode</Badge>
-    </PageHeader>
+    </AppHeader>
 
     <main class="grid flex-1 lg:min-h-0 lg:grid-cols-[2fr_3fr]">
       <Chat
@@ -147,10 +151,6 @@ watch(id, (id) => history.replaceState(null, '', addressWith(location.href, id))
         </template>
         <div v-else-if="growing" class="flex-1 overflow-y-auto p-6">
           <WritingCard :texts="growing" class="mx-auto max-w-4xl" />
-        </div>
-        <!-- Only before the chat starts, because opening a campaign ends the chat. -->
-        <div v-else-if="!messages.length && !saving && !saveProblem && (campaigns.length || listFailed)" class="flex-1 overflow-y-auto p-6">
-          <CampaignList :campaigns="campaigns" :failed="listFailed" class="mx-auto max-w-4xl" @load-again="loadList" />
         </div>
         <div v-else class="grid flex-1 place-items-center p-6 text-on-surface-soft">
           <Notice v-if="saveProblem" tone="error" icon="offline" :title="saveProblem.message">

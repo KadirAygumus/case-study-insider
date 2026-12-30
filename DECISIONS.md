@@ -589,3 +589,15 @@ The start page lists the 20 newest campaigns with their number, state, date and 
 **Alternatives:** a separate page with search and filters, which is more than a demo needs. Or remembering the campaigns in the browser, but then another browser wouldn't show them.
 
 **What we give up:** there are no names, no search and no way to delete a campaign. The conversation isn't saved, so an old campaign opens without it.
+
+## 39. The list of campaigns is its own page
+
+The list from decision 38 is now a page with a table, as in the Stitch design, and a menu at the top leads to it. On the start page it was hidden as soon as a chat began, and it didn't look like the design.
+
+**Still no router.** `/?page=campaigns` opens the list, and each link loads the app again. With two pages, a library would add more than it saves.
+
+**The browser asks before the marketer leaves unsaved work,** because a click on the menu would lose it.
+
+**Alternatives:** keeping the cards on the start page, or adding Vue Router, which changes pages without loading again.
+
+**What differs from the design:** a campaign shows its number and the start of its text, because it has no name. The number of people is missing, because it is only fixed when a campaign is approved. The status is only "Draft" or "Approved", and the delivery is shown in the campaign itself. The team name is left out, because there are no teams.
