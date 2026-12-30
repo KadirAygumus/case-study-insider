@@ -1,0 +1,81 @@
+/* The only place with raw colors, fonts and sizes. Everything else uses these names,
+   so a change here changes every page. */
+@import 'tailwindcss';
+
+/* Only the weights the theme uses. */
+@import '@fontsource/red-hat-display/600.css';
+@import '@fontsource/commissioner/400.css';
+@import '@fontsource/commissioner/500.css';
+@import '@fontsource/commissioner/600.css';
+@import '@fontsource/reddit-mono/500.css';
+
+@theme {
+  /* Turns off Tailwind's own colors, sizes and corners, such as bg-blue-500. */
+  --color-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+
+  /* "on-x" is the color of text on top of "x". */
+  --color-primary: #0037b0;
+  --color-primary-hover: #4d5b94;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #dce1ff;
+  --color-on-primary-container: #001551;
+
+  --color-surface: #f8f9fc;
+  --color-surface-card: #ffffff;
+  --color-surface-soft: #f3f2fe;
+  --color-surface-strong: #ededf9;
+  --color-on-surface: #1a1b23;
+  --color-on-surface-soft: #434655;
+  --color-line: #c4c5d7;
+
+  --color-warning: #b45309;
+  --color-warning-container: #fef3c7;
+  --color-on-warning-container: #78350f;
+
+  --color-error: #ba1a1a;
+  --color-on-error: #ffffff;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #93000a;
+
+  --font-sans: 'Commissioner', sans-serif;
+  --font-headline: 'Red Hat Display', sans-serif;
+  --font-mono: 'Reddit Mono', monospace;
+
+  --text-headline: 18px;
+  --text-headline--line-height: 24px;
+  --text-headline--font-weight: 600;
+  --text-title: 15px;
+  --text-title--line-height: 22px;
+  --text-title--font-weight: 600;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  --text-action: 14px;
+  --text-action--line-height: 20px;
+  --text-action--font-weight: 500;
+  --text-small: 12px;
+  --text-small--line-height: 18px;
+  --text-label: 12px;
+  --text-label--line-height: 16px;
+  --text-label--font-weight: 500;
+
+  /* One step of spacing: p-4 is 16px, gap-2 is 8px. */
+  --spacing: 4px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-full: 9999px;
+}
+
+@layer base {
+  body {
+    @apply bg-surface font-sans text-body text-on-surface;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-primary;
+  }
+}

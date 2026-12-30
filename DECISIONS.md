@@ -421,3 +421,30 @@ Approval finds the people, writes their messages, puts them in the queue and mar
 **"May have arrived":** a failed message isn't always a message that nobody got. If a provider sends it and the connection drops, we never hear about it. So a message remembers when an attempt got no clear answer, or when a worker crashed during one. If it fails or is skipped in the end, the marketer sees that it may have arrived. The alternative was to look only at the last attempt, but then an unclear attempt before a clear rejection would be forgotten.
 
 **What we give up:** the number is careful. A clear "500" also counts, because we can't know what a provider did before that error.
+
+## 27. Tools for the web page
+
+- **Vue 3 with TypeScript**, built by Vite. The case asks for Vue. TypeScript finds a wrong field name before the page runs.
+- **Tailwind** for the look. The design comes from Google Stitch and is written with Tailwind, so its colors and sizes could be copied exactly. The alternative was our own CSS, with every value translated by hand.
+- **Vitest** for the tests. It runs with Vite, so it needs almost no setup.
+- **Zod** checks every answer from the API. TypeScript only checks our own code, so a field that was renamed in the backend would break the page somewhere later. Zod describes the form once and gives both the check and the type. The alternative was types without a check. It isn't used for what the marketer writes, because the backend already checks that and two sets of rules could disagree.
+- **nginx** serves the finished page and passes everything under `/api` to the API. The browser sees one address, so the API needs no rules for requests from other sites.
+- **The fonts are packages in the app.** The design loads them from Google, but then the page would need the internet and tell Google about every visitor.
+
+We use no library with ready-made components, no router and no store for shared data. The page is small enough without them.
+
+**What we left out of the design:** the campaign list, team names and campaign names, because the case doesn't ask for them. Of its two composers we follow the simplified one.
+
+**What we give up:** the tests check the logic and the HTML, but don't click in a real browser. Zod makes the code of the page bigger, from 33 to 57 KB.
+
+## 28. The structure of the web page
+
+It follows atomic design: atoms such as a button, molecules such as a message box, organisms such as the chat, and pages. Each level only uses the ones below it. A new main color is one line in `theme/`, and a new look for all buttons is one file.
+
+**The organisms are grouped by topic,** in `modules/`, like in the backend. Classic atomic design has one folder for all organisms, but that would mix the chat, the audience and the messages. In a module, each part is next to its logic and its tests.
+
+**How to tell the levels apart:** if it knows about campaigns, it belongs to a module. If not, it is a molecule when it uses other components, and an atom when it doesn't.
+
+**Modules don't import each other.** The page connects them. For example, it puts the channel into the audience card.
+
+**What we give up:** more and smaller files than a page of this size needs.

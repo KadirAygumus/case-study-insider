@@ -33,6 +33,13 @@ services:
       db:
         condition: service_healthy
 
+  # Checks the types and runs the tests of the web page. It needs no database.
+  web-test:
+    build:
+      context: ./frontend
+      target: source
+    command: ["npm", "test"]
+
 # Kept between runs so only the first one downloads and compiles everything.
 volumes:
   go-modules:

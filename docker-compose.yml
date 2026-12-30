@@ -52,6 +52,20 @@ services:
       timeout: 3s
       retries: 10
 
+  # The web page. It also passes the requests under /api on to the API.
+  web:
+    build: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   # Pretends to be the company that delivers SMS and email. Only one copy may run,
   # because it counts its limit in memory.
   mock-provider:

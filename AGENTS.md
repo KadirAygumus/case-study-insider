@@ -8,10 +8,12 @@ Read [docs/PROJECT.md](docs/PROJECT.md) for the full requirements before plannin
 
 `backend/` has a Go API with `GET /health`, `GET /metrics` for the state of the queue and the channels, and `POST /segments/preview`, which counts the people a segment rule matches, and `POST /campaigns/compose`, which turns the marketer's request into a question or a proposal, or changes the campaign that comes with it. `POST /campaigns` saves a campaign as a draft, and `GET` and `PUT /campaigns/:id` read and edit it. `POST /campaigns/:id/approve` puts its messages in the queue, and `GET /campaigns/:id/delivery` shows how far they are. Composing uses Claude when `ANTHROPIC_API_KEY` is set and `AI_ENABLED` isn't `false`, and otherwise a mock LLM that knows two requests and one change. A `setup` program runs before it, creates the tables and adds 5,000 fake users the first time. A separate `mockprovider` program pretends to be the SMS and email company, and a `worker` program sends it the messages in the queue. The worker has a separate provider address for SMS and for email. All workers together stay under a speed limit for each channel. `docker compose up` runs two copies of the worker. The backend uses Echo v5 for HTTP, and GORM and goose for PostgreSQL, which holds both the data and the queue, and Anthropic's Go library for Claude. Ask before adding other libraries.
 
+`frontend/` has the web page in Vue 3 and TypeScript, built with Vite and Tailwind. So far it turns a request into a campaign: the chat, the audience, the texts and the notes. nginx serves it and passes everything under `/api` to the API. Vitest runs its tests. Ask before adding other packages.
+
 ## Commands
 
-- `docker compose up --build`: start PostgreSQL, run `setup`, and start the API on http://localhost:8080, the mock provider on http://localhost:8081 and two workers. No `.env` file is needed. `.env.example` lists the optional settings.
-- `make test`: run all backend tests in Docker against a temporary PostgreSQL. It doesn't touch the development database.
+- `docker compose up --build`: start PostgreSQL, run `setup`, and start the web page on http://localhost:3000, the API on http://localhost:8080, the mock provider on http://localhost:8081 and two workers. No `.env` file is needed. `.env.example` lists the optional settings.
+- `make test`: check the types of the web page and run all tests in Docker, the backend's against a temporary PostgreSQL. It doesn't touch the development database.
 - `make eval`: ask the real Claude the example requests and report how many answers are right. It costs money, so ask the project owner before every run.
 
 ## Architecture
@@ -44,6 +46,21 @@ Decisions 4, 5, 9 and 14 in [DECISIONS.md](DECISIONS.md) explain what each modul
 - To change a table, add the next numbered file to `db/postgresql/migrations`. goose runs each file once, so editing one that has already run changes nothing.
 - The module that uses an interface defines it. Write one only for the LLM, the database, the provider and calls between modules.
 - The one exception: approving a campaign and queueing its messages share a transaction, in `queries/approval.go`.
+
+### The web page
+
+Everything under `frontend/src/` has a level, and each level only uses the ones below it (decision 28):
+
+- `pages/`: puts the parts of the modules in place and connects them.
+- `modules/`: the parts that know our app, in one folder for each topic, next to their logic, API calls and tests. A module never imports another module.
+- `components/molecules/`: built from atoms. They know nothing about campaigns.
+- `components/atoms/`: the smallest parts, such as `Button`. They use no other component.
+- `theme/`: the only place with raw colors, fonts and sizes.
+
+`api/` sends the requests, checks the form of every answer with Zod and has the types that several modules share.
+
+- Name colors by their purpose, such as `primary` or `error`. Tailwind's own colors are turned off.
+- Only atoms contain a `<button>` or decide how it looks. Everything else picks a `variant`.
 
 ## Rules for the code
 

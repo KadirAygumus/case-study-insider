@@ -1,0 +1,77 @@
+<script setup lang="ts">
+import { nextTick, ref, useTemplateRef, watch } from 'vue'
+
+import Button from '@/components/atoms/Button.vue'
+import Icon from '@/components/atoms/Icon.vue'
+import Spinner from '@/components/atoms/Spinner.vue'
+import TextArea from '@/components/atoms/TextArea.vue'
+import Notice from '@/components/molecules/Notice.vue'
+
+import ChatMessage from './ChatMessage.vue'
+import type { Message, Problem } from './conversation'
+import ExampleRequests from './ExampleRequests.vue'
+
+const props = defineProps<{ messages: Message[]; busy: boolean; problem: Problem | null }>()
+const emit = defineEmits<{ send: [text: string]; retry: []; startOver: [] }>()
+
+const text = ref('')
+const thread = useTemplateRef('thread')
+
+function send() {
+  if (!text.value.trim() || props.busy) return
+  emit('send', text.value)
+  text.value = ''
+}
+
+/** Enter sends and Shift+Enter starts a new line. While composing a letter, Enter only confirms it. */
+function onEnter(event: KeyboardEvent) {
+  if (event.shiftKey || event.isComposing) return
+  event.preventDefault()
+  send()
+}
+
+// Keeps the newest message in view.
+watch(
+  () => [props.messages.length, props.busy, props.problem],
+  async () => {
+    await nextTick()
+    thread.value?.scrollTo({ top: thread.value.scrollHeight })
+  },
+)
+</script>
+
+<template>
+  <section aria-label="Chat" class="flex min-h-0 flex-col bg-surface-card">
+    <div class="flex items-center justify-between gap-3 border-b border-line px-6 py-4">
+      <div>
+        <h1 class="font-headline text-headline">New campaign</h1>
+        <p class="text-small text-on-surface-soft">Describe your campaign in plain language.</p>
+      </div>
+      <Button v-if="messages.length" variant="secondary" :disabled="busy" @click="emit('startOver')">Start over</Button>
+    </div>
+
+    <div ref="thread" class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
+      <ExampleRequests v-if="!messages.length" class="my-auto" @choose="emit('send', $event)" />
+      <div v-else role="log" class="flex flex-col gap-4">
+        <ChatMessage v-for="(message, i) in messages" :key="i" :message="message" />
+        <p v-if="busy" class="flex items-center gap-2 text-on-surface-soft"><Spinner /> Working on it…</p>
+      </div>
+      <Notice v-if="problem" tone="error" icon="offline" :title="problem.message">
+        {{ problem.canRetry ? 'Nothing is lost. You can try again.' : 'Please write it differently.' }}
+        <template v-if="problem.canRetry" #action>
+          <Button variant="danger" @click="emit('retry')">Try again</Button>
+        </template>
+      </Notice>
+    </div>
+
+    <form class="flex items-end gap-2 border-t border-line p-4" @submit.prevent="send">
+      <TextArea
+        v-model="text"
+        aria-label="Your message"
+        :placeholder="messages.length ? 'Answer, or say what to change…' : 'Who should get which offer?'"
+        @keydown.enter="onEnter"
+      />
+      <Button type="submit" :disabled="busy || !text.trim()"><Icon name="send" /> Send</Button>
+    </form>
+  </section>
+</template>

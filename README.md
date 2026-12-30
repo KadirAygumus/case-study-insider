@@ -4,11 +4,11 @@ Case study: AI Native - Software Engineer.
 
 A tool that turns a marketer's plain-language request into an SMS and email campaign. Claude proposes the audience and the messages, a person approves them, and a queue sends them to a mock provider. See [docs/PROJECT.md](docs/PROJECT.md) for the full requirements.
 
-**Status:** in progress. Only the foundation exists so far: a Go API that counts the people a segment rule matches and proposes a campaign with Claude or a mock LLM, PostgreSQL with 5,000 fake users, a message queue, two workers that send from it, a mock SMS and email provider, and the test setup.
+**Status:** in progress. The backend is complete: composing with Claude or a mock LLM, saving, approving, sending and the delivery status. The web page can turn a request into a campaign so far. Editing, saving, approving and the delivery status still need the API.
 
 ## Run it
 
-You need Docker with Docker Compose. Ports 8080 and 8081 must be free. No `.env` file or API key is needed.
+You need Docker with Docker Compose. Ports 3000, 8080 and 8081 must be free. No `.env` file or API key is needed.
 
 ```bash
 docker compose up --build
@@ -16,7 +16,11 @@ docker compose up --build
 
 The first start also creates the tables and adds 5,000 made-up people with shopping events from the last 120 days. Everyone gets the same people.
 
-Then check that the API can reach the database:
+Then open http://localhost:3000 and choose an example, or write your own request. Without an API key the page shows "Demo mode", and only the two examples and "Daha kısa yap" work.
+
+## Use the API
+
+The page uses the same API, so everything also works from the terminal. Check that it can reach the database:
 
 ```bash
 curl http://localhost:8080/health
@@ -130,7 +134,7 @@ You need Docker and `make`.
 make test
 ```
 
-The tests run in Docker against a temporary PostgreSQL and don't touch the development database.
+The tests of the backend and the web page run in Docker. The backend uses a temporary PostgreSQL, so the development database isn't touched.
 
 ## Measure how often Claude is right
 
@@ -152,6 +156,7 @@ Claude Opus 5.6 got 12 of 12 right in both runs so far, for about $0.21 each. Se
 
 | Part | What it does |
 | --- | --- |
+| `web` | The web page in `frontend/`, built with Vue and Tailwind. nginx serves it and passes its requests to the API |
 | `api` | Go HTTP API in `backend/`, built with Echo and GORM |
 | `setup` | Runs once before the API: creates the tables and adds the fake users |
 | `worker` | Sends the messages in the queue. Two copies run, and share one speed limit for each channel |
@@ -162,7 +167,7 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 ## Known limitations
 
-- There is no web UI yet, so everything goes through the API.
+- The web page can't edit, save or approve a campaign yet, or show its delivery. Reloading the page loses the conversation.
 - The queue is first come, first served. A small campaign that is approved after a large one waits for it.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
 - The automated tests use a fake Claude API. The real Claude got the 12 example requests right in both runs so far, but it can answer differently each time. The checks can't judge the tone, and they only find invented promises that have a number, a link or a common phrase about time.
@@ -171,5 +176,5 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 - Nobody gets a message twice, because the mock provider recognizes a repeated key. With a real provider that has no such keys, a dropped connection would leave a choice between sending twice and not sending at all.
 - With letters such as ş, ğ and ı, a single SMS holds only 70 characters. Our limit is 160, as the case asks, so a longer text goes out in up to 3 parts, which costs more. The app doesn't warn about that.
 - The mock provider counts its limit in memory, so only one copy of it can run.
-- Ports 8080 and 8081 are fixed in `docker-compose.yml`.
+- Ports 3000, 8080 and 8081 are fixed in `docker-compose.yml`.
 - The database password in `docker-compose.yml` is for local use only.
