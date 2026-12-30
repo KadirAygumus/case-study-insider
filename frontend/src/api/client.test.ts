@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { z } from 'zod'
 
-import { ApiError, post } from './client'
+import { ApiError, get, post, put } from './client'
 
 const Count = z.object({ matched: z.number() })
 
@@ -18,6 +18,17 @@ test('sends JSON to the API and returns its answer', async () => {
 
   expect(await post('/segments/preview', { conditions: [] }, Count)).toEqual({ matched: 187 })
   expect(fetch).toHaveBeenCalledWith('/api/segments/preview', expect.objectContaining({ method: 'POST', body: '{"conditions":[]}' }))
+})
+
+test('reads without a body and replaces with PUT', async () => {
+  answer('{"matched":187}')
+  await get('/campaigns/1', Count)
+  await put('/campaigns/1', { version: 1 }, Count)
+
+  expect(vi.mocked(fetch).mock.calls).toEqual([
+    ['/api/campaigns/1', { method: 'GET' }],
+    ['/api/campaigns/1', expect.objectContaining({ method: 'PUT', body: '{"version":1}' })],
+  ])
 })
 
 test("an error has the API's own words", async () => {

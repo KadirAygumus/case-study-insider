@@ -13,15 +13,27 @@ export class ApiError extends Error {
 const unreachable = "the server can't be reached"
 const ErrorAnswer = z.object({ error: z.string() })
 
-/** Sends the body as JSON, and only returns an answer that has the expected form. */
-export async function post<Answer>(path: string, body: unknown, expected: z.ZodType<Answer>): Promise<Answer> {
+export function get<Answer>(path: string, expected: z.ZodType<Answer>): Promise<Answer> {
+  return send(path, { method: 'GET' }, expected)
+}
+
+export function post<Answer>(path: string, body: unknown, expected: z.ZodType<Answer>): Promise<Answer> {
+  return send(path, { method: 'POST', ...asJSON(body) }, expected)
+}
+
+export function put<Answer>(path: string, body: unknown, expected: z.ZodType<Answer>): Promise<Answer> {
+  return send(path, { method: 'PUT', ...asJSON(body) }, expected)
+}
+
+function asJSON(body: unknown): RequestInit {
+  return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+}
+
+/** Only returns an answer that has the expected form. */
+async function send<Answer>(path: string, request: RequestInit, expected: z.ZodType<Answer>): Promise<Answer> {
   let response: Response
   try {
-    response = await fetch('/api' + path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
+    response = await fetch('/api' + path, request)
   } catch {
     throw new ApiError(0, unreachable)
   }

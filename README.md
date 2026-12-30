@@ -4,7 +4,7 @@ Case study: AI Native - Software Engineer.
 
 A tool that turns a marketer's plain-language request into an SMS and email campaign. Claude proposes the audience and the messages, a person approves them, and a queue sends them to a mock provider. See [docs/PROJECT.md](docs/PROJECT.md) for the full requirements.
 
-**Status:** in progress. The backend is complete: composing with Claude or a mock LLM, saving, approving, sending and the delivery status. The web page can turn a request into a campaign so far. Editing, saving, approving and the delivery status still need the API.
+**Status:** in progress. The backend is complete: composing with Claude or a mock LLM, saving, approving, sending and the delivery status. The web page can turn a request into a campaign, edit it and save it as a draft so far. Approving and the delivery status still need the API.
 
 ## Run it
 
@@ -167,7 +167,8 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 ## Known limitations
 
-- The web page can't edit, save or approve a campaign yet, or show its delivery. Reloading the page loses the conversation.
+- The web page can't approve a campaign yet, or show its delivery.
+- A saved draft opens again after a reload, but the conversation is lost. There is no list of campaigns, so a draft is only found by its address, such as `/?campaign=12`.
 - The queue is first come, first served. A small campaign that is approved after a large one waits for it.
 - The fake events get older after the first start, so after a few months "the last 30 days" finds nobody. `docker compose down -v` and a new start give fresh dates, but delete everything in the database.
 - The automated tests use a fake Claude API. The real Claude got the 12 example requests right in both runs so far, but it can answer differently each time. The checks can't judge the tone, and they only find invented promises that have a number, a link or a common phrase about time.

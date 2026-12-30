@@ -70,6 +70,21 @@
   --radius-full: 9999px;
 }
 
+/* The look of every field: text, longer text and menu. */
+@utility field-look {
+  @apply w-full rounded-md border border-line bg-surface px-3 py-2 text-body text-on-surface;
+
+  &::placeholder {
+    @apply text-on-surface-soft;
+  }
+  &:disabled {
+    @apply opacity-60;
+  }
+  &[aria-invalid='true'] {
+    @apply border-error;
+  }
+}
+
 @layer base {
   body {
     @apply bg-surface font-sans text-body text-on-surface;

@@ -1,15 +1,57 @@
 <script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+
 import Badge from '@/components/atoms/Badge.vue'
 import Icon from '@/components/atoms/Icon.vue'
+import Spinner from '@/components/atoms/Spinner.vue'
+import Notice from '@/components/molecules/Notice.vue'
 import PageHeader from '@/components/molecules/PageHeader.vue'
 import AudienceCard from '@/modules/audience/AudienceCard.vue'
+import { useReach } from '@/modules/audience/reach'
+import { addressWith, idFrom } from '@/modules/campaign/address'
 import AssistantNotes from '@/modules/campaign/AssistantNotes.vue'
-import ChannelBadge from '@/modules/campaign/ChannelBadge.vue'
+import ChannelSelect from '@/modules/campaign/ChannelSelect.vue'
+import { useEditor } from '@/modules/campaign/editor'
 import MessageCard from '@/modules/campaign/MessageCard.vue'
+import SaveBar from '@/modules/campaign/SaveBar.vue'
 import Chat from '@/modules/composer/Chat.vue'
 import { useConversation } from '@/modules/composer/conversation'
 
-const { messages, proposal, llm, busy, problem, send, retry, startOver } = useConversation()
+const notes = ref<string[]>([])
+const { reach, failed: countFailed, show: showReach, count } = useReach()
+const { campaign, current, id, mistakes, approved, unsaved, busy: saving, problem: saveProblem, ...editor } = useEditor()
+const { messages, llm, busy: composing, problem, ...chat } = useConversation({
+  campaign: () => current.value,
+  onProposal(proposal) {
+    editor.show(proposal)
+    showReach(proposal.reach)
+    notes.value = proposal.notes
+  },
+})
+
+const title = computed(() => (id.value ? `Campaign ${id.value}` : 'New campaign'))
+// The AI's answer would replace whatever is typed in the meantime.
+const locked = computed(() => composing.value || approved.value)
+
+async function open(id: number) {
+  await editor.load(id)
+  if (!campaign.value || saveProblem.value) return
+  notes.value = []
+  await count(campaign.value.rule)
+}
+
+function startOver() {
+  chat.startOver()
+  editor.startOver()
+  showReach(null)
+  notes.value = []
+}
+
+onMounted(() => {
+  const id = idFrom(location.href)
+  if (id) void open(id)
+})
+watch(id, (id) => history.replaceState(null, '', addressWith(location.href, id)))
 </script>
 
 <template>
@@ -20,24 +62,48 @@ const { messages, proposal, llm, busy, problem, send, retry, startOver } = useCo
 
     <main class="grid flex-1 lg:min-h-0 lg:grid-cols-[2fr_3fr]">
       <Chat
+        :title="title"
         :messages="messages"
-        :busy="busy"
+        :busy="composing"
         :problem="problem"
+        :has-campaign="campaign !== null"
+        :closed="approved"
         class="border-b border-line lg:border-r lg:border-b-0"
-        @send="send"
-        @retry="retry"
+        @send="chat.send"
+        @retry="chat.retry"
         @start-over="startOver"
       />
 
-      <section aria-label="Campaign preview" class="overflow-y-auto p-6">
-        <div v-if="proposal" class="mx-auto flex max-w-3xl flex-col gap-4">
-          <AudienceCard :rule="proposal.rule" :reach="proposal.reach">
-            <ChannelBadge :channels="proposal.channels" />
-          </AudienceCard>
-          <MessageCard :campaign="proposal" />
-          <AssistantNotes v-if="proposal.notes.length" :notes="proposal.notes" />
+      <section aria-label="Campaign preview" class="flex min-h-0 flex-col">
+        <template v-if="campaign">
+          <div class="flex-1 overflow-y-auto p-6">
+            <div class="mx-auto flex max-w-4xl flex-col gap-4">
+              <AudienceCard :rule="campaign.rule" :reach="reach" :failed="countFailed" @count-again="count(campaign.rule)">
+                <ChannelSelect :model-value="campaign.channels" :locked="locked" @update:model-value="editor.edit({ channels: $event })" />
+              </AudienceCard>
+              <MessageCard :campaign="campaign" :mistakes="mistakes" :locked="locked" @edit="editor.edit" />
+              <AssistantNotes v-if="notes.length" :notes="notes" />
+            </div>
+          </div>
+          <SaveBar
+            :mistakes="mistakes"
+            :problem="saveProblem"
+            :saved="id !== null"
+            :unsaved="unsaved"
+            :approved="approved"
+            :busy="saving"
+            :locked="locked"
+            @save="editor.save"
+            @reload="id && open(id)"
+          />
+        </template>
+        <div v-else class="grid flex-1 place-items-center p-6 text-on-surface-soft">
+          <Notice v-if="saveProblem" tone="error" icon="offline" :title="saveProblem.message">
+            The campaign in the address can't be opened. You can start a new one in the chat.
+          </Notice>
+          <p v-else-if="saving" class="flex items-center gap-2"><Spinner /> Opening your campaign…</p>
+          <p v-else class="text-center">Your campaign appears here once the AI has prepared it.</p>
         </div>
-        <p v-else class="grid h-full place-items-center text-center text-on-surface-soft">Your campaign appears here once the AI has prepared it.</p>
       </section>
     </main>
   </div>

@@ -8,17 +8,25 @@ import { compose as composeWithApi, type Compose, type ComposeRequest, type Prop
 export type Message = { from: 'marketer' | 'assistant'; text: string }
 export type Problem = { message: string; canRetry: boolean }
 
-/** The chat between the marketer and the AI, and the campaign it leads to. */
-export function useConversation(compose: Compose = composeWithApi) {
+/** What the marketer said. The campaign is added when it's sent, so it has their latest edits. */
+type Words = Omit<ComposeRequest, 'campaign'>
+
+type Screen = {
+  /** The campaign on the screen, or null when there is none yet. */
+  campaign: () => Campaign | null
+  onProposal: (proposal: Proposal) => void
+}
+
+/** The chat between the marketer and the AI. The campaign itself is kept outside of it. */
+export function useConversation(screen: Screen, compose: Compose = composeWithApi) {
   const messages = ref<Message[]>([])
-  const proposal = ref<Proposal | null>(null)
   const llm = ref('')
   const busy = ref(false)
   const problem = ref<Problem | null>(null)
 
-  // The question that waits for an answer, with the request it is about.
-  let open: { request: ComposeRequest; question: string } | null = null
-  let failed: ComposeRequest | null = null
+  // The question that waits for an answer, with what was said before it.
+  let open: { words: Words; question: string } | null = null
+  let failed: Words | null = null
 
   /** Sends an answer, a change to the campaign on the screen, or a first request. */
   async function send(text: string) {
@@ -27,10 +35,10 @@ export function useConversation(compose: Compose = composeWithApi) {
 
     messages.value.push({ from: 'marketer', text })
     if (open) {
-      const { request, question } = open
-      await ask({ ...request, answers: [...request.answers, { question, answer: text }] })
+      const { words, question } = open
+      await ask({ ...words, answers: [...words.answers, { question, answer: text }] })
     } else {
-      await ask({ request: text, answers: [], campaign: proposal.value && toCampaign(proposal.value) })
+      await ask({ request: text, answers: [] })
     }
   }
 
@@ -41,28 +49,28 @@ export function useConversation(compose: Compose = composeWithApi) {
   function startOver() {
     if (busy.value) return
     messages.value = []
-    proposal.value = null
     problem.value = null
     open = null
     failed = null
   }
 
-  async function ask(request: ComposeRequest) {
+  async function ask(words: Words) {
     busy.value = true
     problem.value = null
+    const campaign = screen.campaign()
     try {
-      const answer = await compose(request)
+      const answer = await compose({ ...words, campaign })
       llm.value = answer.llm
       if (answer.proposal) {
         open = null
-        proposal.value = answer.proposal
-        messages.value.push({ from: 'assistant', text: summarize(answer.proposal, request.campaign !== null) })
+        screen.onProposal(answer.proposal)
+        messages.value.push({ from: 'assistant', text: summarize(answer.proposal, campaign !== null) })
       } else {
-        open = { request, question: answer.question }
+        open = { words, question: answer.question }
         messages.value.push({ from: 'assistant', text: answer.question })
       }
     } catch (error) {
-      failed = request
+      failed = words
       problem.value = {
         message: error instanceof ApiError ? error.message : 'something went wrong',
         // Sending the same thing again can't help when the backend refused it.
@@ -73,12 +81,7 @@ export function useConversation(compose: Compose = composeWithApi) {
     }
   }
 
-  return { messages, proposal, llm, busy, problem, send, retry, startOver }
-}
-
-/** Leaves out what the backend doesn't accept back: the notes and the numbers. */
-function toCampaign({ rule, channels, sms, email_subject, email_body }: Proposal): Campaign {
-  return { rule, channels, sms, email_subject, email_body }
+  return { messages, llm, busy, problem, send, retry, startOver }
 }
 
 function summarize({ reach: { matched } }: Proposal, changed: boolean): string {

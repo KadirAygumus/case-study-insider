@@ -1,0 +1,93 @@
+import { computed, ref } from 'vue'
+
+import { ApiError } from '@/api/client'
+import { Campaign } from '@/api/types'
+
+import { campaignApi, type CampaignApi, type SavedCampaign } from './api'
+import { findMistakes, onlyUsedTexts } from './texts'
+
+/** Outdated means that someone saved the campaign in another tab. */
+export type SaveProblem = { message: string; outdated: boolean }
+
+/** The campaign on the screen, which the marketer can edit and save. */
+export function useEditor(api: CampaignApi = campaignApi) {
+  /** Keeps the texts of a channel that isn't used, in case the marketer switches back. */
+  const campaign = ref<Campaign | null>(null)
+  const saved = ref<{ id: number; version: number; status: SavedCampaign['status']; content: string } | null>(null)
+  const busy = ref(false)
+  const problem = ref<SaveProblem | null>(null)
+
+  // Goes up when the marketer starts over, so that an old answer is ignored.
+  let session = 0
+
+  /** The campaign as the backend accepts it. */
+  const current = computed(() => campaign.value && onlyUsedTexts(campaign.value))
+  const mistakes = computed(() => (current.value ? findMistakes(current.value) : {}))
+  const id = computed(() => saved.value?.id ?? null)
+  const approved = computed(() => saved.value?.status === 'approved')
+  const unsaved = computed(() => current.value !== null && JSON.stringify(current.value) !== saved.value?.content)
+
+  /** Shows what the AI wrote. It is still the same campaign, so saving updates it. */
+  function show(proposal: Campaign) {
+    campaign.value = Campaign.parse(proposal)
+    problem.value = null
+  }
+
+  function edit(changes: Partial<Campaign>) {
+    if (campaign.value && !approved.value) campaign.value = { ...campaign.value, ...changes }
+  }
+
+  async function save() {
+    const content = current.value
+    if (!content || busy.value || approved.value || Object.keys(mistakes.value).length > 0) return
+    await run(async () => {
+      const old = saved.value
+      const answer = await (old ? api.update(old.id, old.version, content) : api.create(content))
+      return () => remember(answer, content)
+    })
+  }
+
+  async function load(id: number) {
+    if (busy.value) return
+    await run(async () => {
+      const answer = await api.load(id)
+      return () => {
+        campaign.value = Campaign.parse(answer)
+        remember(answer, campaign.value)
+      }
+    })
+  }
+
+  function startOver() {
+    session++
+    campaign.value = null
+    saved.value = null
+    problem.value = null
+    busy.value = false
+  }
+
+  function remember({ id, version, status }: SavedCampaign, content: Campaign) {
+    saved.value = { id, version, status, content: JSON.stringify(content) }
+  }
+
+  /** The work returns what to do with its answer, unless the marketer started over. */
+  async function run(work: () => Promise<() => void>) {
+    const mine = session
+    busy.value = true
+    problem.value = null
+    try {
+      const finish = await work()
+      if (mine === session) finish()
+    } catch (error) {
+      if (mine !== session) return
+      problem.value =
+        error instanceof ApiError
+          ? { message: error.message, outdated: error.status === 409 }
+          : { message: 'something went wrong', outdated: false }
+    } finally {
+      if (mine === session) busy.value = false
+    }
+  }
+
+  return { campaign, current, id, mistakes, approved, unsaved, busy, problem, show, edit, save, load, startOver }
+}

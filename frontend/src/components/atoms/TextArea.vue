@@ -7,6 +7,6 @@ defineProps<{ rows?: number }>()
   <textarea
     v-model="text"
     :rows="rows ?? 2"
-    class="w-full resize-none rounded-md border border-line bg-surface px-3 py-2 text-body text-on-surface placeholder:text-on-surface-soft"
+    class="field-look resize-none"
   />
 </template>

@@ -13,7 +13,7 @@ const campaign: Campaign = {
   email_subject: 'Konu',
   email_body: 'Metin',
 }
-const render = (changes: Partial<Campaign>) => renderToString(createSSRApp(MessageCard, { campaign: { ...campaign, ...changes } }))
+const render = (changes: Partial<Campaign>) => renderToString(createSSRApp(MessageCard, { campaign: { ...campaign, ...changes }, mistakes: {}, locked: false }))
 
 test('shows a tab only for the channels the campaign uses', async () => {
   const both = await render({ channels: 'email_first' })

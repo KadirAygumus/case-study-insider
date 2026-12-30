@@ -448,3 +448,17 @@ It follows atomic design: atoms such as a button, molecules such as a message bo
 **Modules don't import each other.** The page connects them. For example, it puts the channel into the audience card.
 
 **What we give up:** more and smaller files than a page of this size needs.
+
+## 29. Editing and saving on the web page
+
+The marketer can change the texts and the channel by hand. The audience only changes in the chat, because its numbers have to be counted again.
+
+**The AI gets the edited campaign.** "Daha kısa yap" shortens what the marketer wrote, not the AI's older text. While the AI works, the fields are locked, so its answer can't overwrite what someone is typing.
+
+**The address names the saved campaign,** such as `/?campaign=12`, so a reload opens the draft again. The alternative was to keep it in the browser's storage, but then the link wouldn't work on another computer. The conversation isn't saved.
+
+**Saving is a button, not automatic.** The marketer decides which version counts. The cost is that a reload loses unsaved changes.
+
+**Two tabs:** when the draft was changed in another tab, nothing is overwritten. The page says so and offers to open the latest version.
+
+**A channel that isn't used** keeps its text on the page, in case the marketer switches back. The API gets an empty text for it.
