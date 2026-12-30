@@ -161,7 +161,7 @@ test('stopping cancels the request and is no error', async () => {
   await sent
 
   expect([chat.busy.value, chat.update.value, chat.problem.value]).toEqual([false, null, null])
-  expect(chat.messages.value).toEqual([{ from: 'marketer', text: 'one', stopped: true }])
+  expect(chat.messages.value).toEqual([{ from: 'marketer', text: 'one', unanswered: 'stopped' }])
   expect(onProposal).not.toHaveBeenCalled()
 })
 
@@ -187,10 +187,10 @@ test('a new message takes the place of the running one', async () => {
 
   expect(compose.mock.lastCall?.[0].request).toBe('two')
   expect(onProposal).toHaveBeenCalledOnce()
-  expect(chat.messages.value.map((m) => [m.text, m.stopped ?? false])).toEqual([
-    ['one', true],
-    ['two', false],
-    ['Your campaign is ready. 187 people match.', false],
+  expect(chat.messages.value.map((m) => [m.text, m.unanswered])).toEqual([
+    ['one', 'stopped'],
+    ['two', undefined],
+    ['Your campaign is ready. 187 people match.', undefined],
   ])
 })
 
@@ -236,4 +236,29 @@ test('starting over forgets the messages, the question and the error', async () 
   await chat.send('new')
 
   expect(compose.mock.lastCall?.[0]).toEqual({ request: 'new', answers: [], campaign: null })
+})
+
+test('a failed message is marked when the marketer writes something else', async () => {
+  const { chat } = start(new ApiError(502, 'x'), new ApiError(400, 'request is too long'), proposes())
+  await chat.send('one')
+  // The error with "Try again" is still there, so it isn't lost yet.
+  expect(chat.messages.value).toEqual([{ from: 'marketer', text: 'one' }])
+  await chat.send('two')
+  await chat.send('three')
+
+  expect(chat.messages.value.map((m) => [m.text, m.unanswered])).toEqual([
+    ['one', 'failed'],
+    ['two', 'failed'],
+    ['three', undefined],
+    ['Your campaign is ready. 187 people match.', undefined],
+  ])
+})
+
+test('a message that worked the second time has no mark', async () => {
+  const { chat } = start(new ApiError(502, 'x'), asks('Hangi kanal?'), proposes())
+  await chat.send('one')
+  await chat.retry()
+  await chat.send('SMS')
+
+  expect(chat.messages.value.map((m) => m.unanswered)).toEqual([undefined, undefined, undefined, undefined])
 })

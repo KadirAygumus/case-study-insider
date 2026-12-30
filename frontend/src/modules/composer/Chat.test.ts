@@ -23,6 +23,9 @@ test('offers no stop when nothing runs', async () => {
   expect(html).not.toContain('…</p>')
 })
 
-test('marks a message that was stopped', async () => {
-  expect(await render({ messages: [{ from: 'marketer', text: 'İndirim', stopped: true }] })).toContain('You · Stopped')
+test('marks a message that got no answer', async () => {
+  const mark = (unanswered?: string) => render({ messages: [{ from: 'marketer', text: 'İndirim', unanswered }] })
+  expect(await mark('stopped')).toContain('You · Stopped')
+  expect(await mark('failed')).toContain('You · Not answered')
+  expect(await mark()).toContain('>You</span>')
 })

@@ -501,7 +501,9 @@ The chat says what the AI is doing, and the texts grow in the place where the ca
 
 **A new message takes the place of the running one,** so the marketer doesn't have to wait to correct a mistake. The old message stays in the chat, marked as stopped. The alternative was to block the chat until the answer is there.
 
-**What we give up:** the AI doesn't know the stopped message. Someone who adds "Ankara too" while their first request is still running has to write the whole request again.
+**A failed message is marked too,** as "Not answered", when the marketer writes something else instead of trying again. Without the mark, the chat looked as if the AI knew it.
+
+**What we give up:** the AI doesn't know a stopped or failed message. Someone who adds "Ankara too" while their first request is still running has to write the whole request again.
 
 ## 33. Saving again after a lost answer
 

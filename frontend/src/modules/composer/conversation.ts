@@ -5,8 +5,8 @@ import type { Campaign } from '@/api/types'
 
 import { compose as composeWithApi, type Compose, type ComposeRequest, type Proposal, type Update } from './api'
 
-/** A stopped message got no answer, and the AI doesn't know about it later. */
-export type Message = { from: 'marketer' | 'assistant'; text: string; stopped?: boolean }
+/** The AI doesn't know about an unanswered message later. */
+export type Message = { from: 'marketer' | 'assistant'; text: string; unanswered?: 'stopped' | 'failed' }
 export type Problem = { message: string; canRetry: boolean }
 
 /** What the marketer said. The campaign is added when it's sent, so it has their latest edits. */
@@ -41,6 +41,8 @@ export function useConversation(screen: Screen, compose: Compose = composeWithAp
     if (!text) return
 
     stop()
+    // The marketer didn't try again, so the last message stays without an answer.
+    if (problem.value) messages.value.at(-1)!.unanswered = 'failed'
     messages.value.push({ from: 'marketer', text })
     if (open) {
       const { words, question } = open
@@ -60,7 +62,7 @@ export function useConversation(screen: Screen, compose: Compose = composeWithAp
     running = null
     update.value = null
     // The answer would come after it, so this is still the last one.
-    messages.value.at(-1)!.stopped = true
+    messages.value.at(-1)!.unanswered = 'stopped'
   }
 
   function startOver() {
