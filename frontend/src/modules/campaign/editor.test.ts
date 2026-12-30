@@ -20,6 +20,7 @@ function start(changes: Partial<CampaignApi> = {}) {
     create: vi.fn<CampaignApi['create']>(async (c) => saved(1, c)),
     update: vi.fn<CampaignApi['update']>(async (_, version, c) => saved(version + 1, c)),
     load: vi.fn<CampaignApi['load']>(async () => saved(4)),
+    approve: vi.fn<CampaignApi['approve']>(async (_, version) => saved(version, { status: 'approved' })),
     ...changes,
   }
   return { api, editor: useEditor(api) }
@@ -103,7 +104,7 @@ test('a version from another tab is not overwritten', async () => {
   editor.edit({ sms: 'Selam' })
   await editor.save()
 
-  expect(editor.problem.value).toEqual({ message: 'the campaign was changed in the meantime', outdated: true })
+  expect(editor.problem.value).toEqual({ during: 'save', message: 'the campaign was changed in the meantime', status: 409 })
   expect([editor.campaign.value?.sms, editor.unsaved.value]).toEqual(['Selam', true])
   await editor.load(7)
   expect([editor.problem.value, editor.campaign.value?.sms, editor.unsaved.value]).toEqual([null, 'Merhaba', false])
@@ -114,7 +115,7 @@ test('after another error the text stays and saving works again', async () => {
   const { editor } = start({ create })
   editor.show(campaign)
   await editor.save()
-  expect(editor.problem.value).toEqual({ message: "the server can't be reached", outdated: false })
+  expect(editor.problem.value).toEqual({ during: 'save', message: "the server can't be reached", status: 0 })
   expect(editor.busy.value).toBe(false)
   await editor.save()
 
@@ -176,4 +177,48 @@ test('starting over ignores a save that is still running', async () => {
   // The new campaign is still being saved, and doesn't get the number of the old one.
   expect(api.create).toHaveBeenCalledTimes(2)
   expect([editor.id.value, editor.busy.value]).toEqual([null, true])
+})
+
+test('approves the saved version, and then it can no longer change', async () => {
+  const { api, editor } = start()
+  await editor.load(7)
+  await editor.approve()
+  editor.edit({ sms: 'Selam' })
+  await editor.approve()
+
+  expect(api.approve).toHaveBeenCalledExactlyOnceWith(7, 4)
+  expect([editor.approved.value, editor.unsaved.value, editor.campaign.value]).toEqual([true, false, campaign])
+})
+
+test('approves only what is saved', async () => {
+  const { api, editor } = start()
+  await editor.approve()
+  editor.show(campaign)
+  await editor.approve()
+  await editor.save()
+  editor.edit({ sms: 'Selam' })
+  await editor.approve()
+
+  expect(api.approve).not.toHaveBeenCalled()
+})
+
+test('a second click while approving does nothing', async () => {
+  const { api, editor } = start()
+  await editor.load(7)
+  await Promise.all([editor.approve(), editor.approve()])
+
+  expect(api.approve).toHaveBeenCalledOnce()
+})
+
+test('after a lost connection the same version can be approved again', async () => {
+  const approve = vi.fn<CampaignApi['approve']>().mockRejectedValueOnce(new ApiError(0, "the server can't be reached")).mockResolvedValue(saved(4, { status: 'approved' }))
+  const { editor } = start({ approve })
+  await editor.load(7)
+  await editor.approve()
+  expect(editor.problem.value).toEqual({ during: 'approve', message: "the server can't be reached", status: 0 })
+  expect(editor.approved.value).toBe(false)
+  await editor.approve()
+
+  expect(approve.mock.calls).toEqual([[7, 4], [7, 4]])
+  expect([editor.approved.value, editor.problem.value]).toEqual([true, null])
 })

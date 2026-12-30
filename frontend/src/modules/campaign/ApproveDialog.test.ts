@@ -1,0 +1,39 @@
+import { expect, test } from 'vitest'
+import { createSSRApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+
+import type { Campaign, Reach } from '@/api/types'
+
+import ApproveDialog from './ApproveDialog.vue'
+
+const campaign: Campaign = {
+  rule: { conditions: [] },
+  channels: 'both',
+  sms: 'SMS metni',
+  email_subject: 'Konu',
+  email_body: 'E-posta metni',
+}
+const reach: Reach = { matched: 187, sms: 128, email: 144, both: 103 }
+const render = (changes: Partial<Campaign>, counted: Reach | null) =>
+  renderToString(createSSRApp(ApproveDialog, { campaign: { ...campaign, ...changes }, reach: counted, countFailed: false, problem: null, busy: false }))
+// Not the style name disabled:opacity-50.
+const disabled = / disabled[ >=]/
+const sendButton = (html: string) => html.match(/<button(?:(?!<button).)*Send to.*?<\/button>/s)?.[0] ?? ''
+
+test('names the number of people on the button and shows the final texts', async () => {
+  const html = await render({}, reach)
+  expect(sendButton(html)).toContain('Send to 169 people')
+  expect(sendButton(html)).not.toMatch(disabled)
+  for (const text of ['SMS metni', 'Konu', 'E-posta metni', '18 people']) expect(html).toContain(text)
+})
+
+test("shows no text of a channel that isn't used", async () => {
+  const html = await render({ channels: 'sms_only', email_subject: '', email_body: '' }, reach)
+  expect(html).toContain('SMS metni')
+  expect(html).not.toContain('Email text')
+})
+
+test("can't send before the people are counted, or to nobody", async () => {
+  expect(sendButton(await render({}, null))).toMatch(disabled)
+  expect(sendButton(await render({}, { matched: 5, sms: 0, email: 0, both: 0 }))).toMatch(disabled)
+})

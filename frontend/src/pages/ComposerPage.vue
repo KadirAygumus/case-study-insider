@@ -9,10 +9,12 @@ import PageHeader from '@/components/molecules/PageHeader.vue'
 import AudienceCard from '@/modules/audience/AudienceCard.vue'
 import { useReach } from '@/modules/audience/reach'
 import { addressWith, idFrom } from '@/modules/campaign/address'
+import ApproveDialog from '@/modules/campaign/ApproveDialog.vue'
 import AssistantNotes from '@/modules/campaign/AssistantNotes.vue'
 import ChannelSelect from '@/modules/campaign/ChannelSelect.vue'
 import { useEditor } from '@/modules/campaign/editor'
 import MessageCard from '@/modules/campaign/MessageCard.vue'
+import { isOutdated } from '@/modules/campaign/problems'
 import SaveBar from '@/modules/campaign/SaveBar.vue'
 import Chat from '@/modules/composer/Chat.vue'
 import { useConversation } from '@/modules/composer/conversation'
@@ -38,6 +40,21 @@ async function open(id: number) {
   if (!campaign.value || saveProblem.value) return
   notes.value = []
   await count(campaign.value.rule)
+}
+
+const confirming = ref(false)
+
+/** Counts again, because the audience may have changed since the campaign was written. */
+function confirm() {
+  if (!campaign.value) return
+  confirming.value = true
+  void count(campaign.value.rule)
+}
+
+async function approve() {
+  await editor.approve()
+  // Any other problem is shown in the dialog, where the marketer can try again.
+  if (approved.value || (saveProblem.value && isOutdated(saveProblem.value))) confirming.value = false
 }
 
 function startOver() {
@@ -87,14 +104,26 @@ watch(id, (id) => history.replaceState(null, '', addressWith(location.href, id))
           </div>
           <SaveBar
             :mistakes="mistakes"
-            :problem="saveProblem"
+            :problem="confirming ? null : saveProblem"
             :saved="id !== null"
             :unsaved="unsaved"
             :approved="approved"
             :busy="saving"
             :locked="locked"
             @save="editor.save"
+            @approve="confirm"
             @reload="id && open(id)"
+          />
+          <ApproveDialog
+            v-if="confirming"
+            :campaign="campaign"
+            :reach="reach"
+            :count-failed="countFailed"
+            :problem="saveProblem"
+            :busy="saving"
+            @approve="approve"
+            @cancel="confirming = false"
+            @count-again="count(campaign.rule)"
           />
         </template>
         <div v-else class="grid flex-1 place-items-center p-6 text-on-surface-soft">

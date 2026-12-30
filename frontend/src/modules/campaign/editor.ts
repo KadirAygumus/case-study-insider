@@ -4,12 +4,10 @@ import { ApiError } from '@/api/client'
 import { Campaign } from '@/api/types'
 
 import { campaignApi, type CampaignApi, type SavedCampaign } from './api'
+import type { SaveProblem } from './problems'
 import { findMistakes, onlyUsedTexts } from './texts'
 
-/** Outdated means that someone saved the campaign in another tab. */
-export type SaveProblem = { message: string; outdated: boolean }
-
-/** The campaign on the screen, which the marketer can edit and save. */
+/** The campaign on the screen, which the marketer can edit, save and approve. */
 export function useEditor(api: CampaignApi = campaignApi) {
   /** Keeps the texts of a channel that isn't used, in case the marketer switches back. */
   const campaign = ref<Campaign | null>(null)
@@ -40,7 +38,7 @@ export function useEditor(api: CampaignApi = campaignApi) {
   async function save() {
     const content = current.value
     if (!content || busy.value || approved.value || Object.keys(mistakes.value).length > 0) return
-    await run(async () => {
+    await run('save', async () => {
       const old = saved.value
       const answer = await (old ? api.update(old.id, old.version, content) : api.create(content))
       return () => remember(answer, content)
@@ -49,12 +47,23 @@ export function useEditor(api: CampaignApi = campaignApi) {
 
   async function load(id: number) {
     if (busy.value) return
-    await run(async () => {
+    await run('load', async () => {
       const answer = await api.load(id)
       return () => {
         campaign.value = Campaign.parse(answer)
         remember(answer, campaign.value)
       }
+    })
+  }
+
+  /** Approves the version that the marketer saw, and never one with unsaved changes. */
+  async function approve() {
+    const old = saved.value
+    const content = current.value
+    if (!old || !content || busy.value || approved.value || unsaved.value) return
+    await run('approve', async () => {
+      const answer = await api.approve(old.id, old.version)
+      return () => remember(answer, content)
     })
   }
 
@@ -71,7 +80,7 @@ export function useEditor(api: CampaignApi = campaignApi) {
   }
 
   /** The work returns what to do with its answer, unless the marketer started over. */
-  async function run(work: () => Promise<() => void>) {
+  async function run(during: SaveProblem['during'], work: () => Promise<() => void>) {
     const mine = session
     busy.value = true
     problem.value = null
@@ -80,14 +89,12 @@ export function useEditor(api: CampaignApi = campaignApi) {
       if (mine === session) finish()
     } catch (error) {
       if (mine !== session) return
-      problem.value =
-        error instanceof ApiError
-          ? { message: error.message, outdated: error.status === 409 }
-          : { message: 'something went wrong', outdated: false }
+      const { message, status } = error instanceof ApiError ? error : { message: 'something went wrong', status: 0 }
+      problem.value = { during, message, status }
     } finally {
       if (mine === session) busy.value = false
     }
   }
 
-  return { campaign, current, id, mistakes, approved, unsaved, busy, problem, show, edit, save, load, startOver }
+  return { campaign, current, id, mistakes, approved, unsaved, busy, problem, show, edit, save, load, approve, startOver }
 }

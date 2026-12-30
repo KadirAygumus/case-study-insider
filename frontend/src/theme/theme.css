@@ -30,6 +30,8 @@
   --color-on-surface: #1a1b23;
   --color-on-surface-soft: #434655;
   --color-line: #c4c5d7;
+  /* Covers the page behind a dialog. */
+  --color-backdrop: rgb(26 27 35 / 50%);
 
   --color-warning: #b45309;
   --color-warning-container: #fef3c7;

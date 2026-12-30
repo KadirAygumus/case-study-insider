@@ -462,3 +462,13 @@ The marketer can change the texts and the channel by hand. The audience only cha
 **Two tabs:** when the draft was changed in another tab, nothing is overwritten. The page says so and offers to open the latest version.
 
 **A channel that isn't used** keeps its text on the page, in case the marketer switches back. The API gets an empty text for it.
+
+## 30. Approving on the web page
+
+"Approve and send" opens a window with the number of SMS, emails and people, who is left out, and the final texts. Only the button in that window sends.
+
+**Only a saved draft can be approved,** so the marketer approves exactly the version they see. The alternative was to save and approve with one click, but then a failed save and a failed approval would be hard to tell apart.
+
+**The window counts the people again,** because the numbers next to the campaign can be old. The backend still decides at the moment of approval (decision 25), so the final number can differ a little.
+
+**When the connection drops during approval,** the page doesn't claim that nothing was sent, because it can't know. It says that trying again is safe, since the backend sends nothing twice.

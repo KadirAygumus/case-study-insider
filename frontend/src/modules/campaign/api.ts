@@ -15,10 +15,13 @@ export type CampaignApi = {
   create: (campaign: Campaign) => Promise<SavedCampaign>
   update: (id: number, version: number, campaign: Campaign) => Promise<SavedCampaign>
   load: (id: number) => Promise<SavedCampaign>
+  /** Repeating it for the same version is safe: nobody gets a message twice. */
+  approve: (id: number, version: number) => Promise<SavedCampaign>
 }
 
 export const campaignApi: CampaignApi = {
   create: (campaign) => post('/campaigns', campaign, SavedCampaign),
   update: (id, version, campaign) => put(`/campaigns/${id}`, { version, ...campaign }, SavedCampaign),
   load: (id) => get(`/campaigns/${id}`, SavedCampaign),
+  approve: (id, version) => post(`/campaigns/${id}/approve`, { version }, SavedCampaign),
 }
